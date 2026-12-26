@@ -1,0 +1,58 @@
+# Build checklist
+
+A phase is ticked only after its check passes. Design details are in [PLAN.md](PLAN.md).
+
+## Phase 0: Setup
+- [x] Docker (Colima) and k6 installed
+- [x] Maven multi-module skeleton
+- [x] Docker Compose: Postgres, Redis, Redpanda
+- [x] Public GitHub repository and CI
+
+## Phase 1: Framework and inventory (M1, M2)
+- [x] common-web: errors, correlation ID, JWT, JSON logs
+- [x] common-data: guarded state changes
+- [x] common-events: event envelope and outbox writer
+- [x] common-test: concurrency runner, no-string-matching rule
+- [x] Outbox relay, consumer base classes, dead-letter queue
+- [x] common-idempotency, signed payloads
+- [x] Reserve, confirm, release, expiry
+- [x] `POST /api/cart/reserve` and `POST /api/eval/setup`
+- [x] Check: 1,000 concurrent reserves on 100 units give exactly 100 successes
+
+## Phase 2: Checkout saga (M3)
+- [ ] `POST /api/checkout`, `GET /api/orders/:id`, `POST /api/payments/webhook`
+- [ ] payment-mock: delayed, signed, failing and duplicate webhooks
+- [ ] Timeouts and compensation
+- [ ] Check: success, failure, timeout, duplicate and late webhook tests
+
+## Phase 3: Events (M4)
+- [ ] catalog-service read model and `GET /api/stores/:storeId/products`
+- [ ] notification-worker
+- [ ] Replay tool and event JSON Schemas
+- [ ] Check: read model updates within seconds and replay rebuilds it
+
+## Phase 4: Spike protection (M5)
+- [ ] gateway: routing, rate limits, waiting room, load shedding
+- [ ] Redis sold-out filter with reconciliation
+- [ ] Catalog caching
+- [ ] Check: catalog stays up with inventory stopped
+
+## Phase 5: Observability (M7)
+- [ ] RED metrics, Loki logs, Grafana dashboard
+
+## Phase 6: AI ops (M7)
+- [ ] MCP tools and ask endpoint
+
+## Phase 7: Resilience (G1, G2)
+- [ ] Kill-consumer chaos test
+- [ ] Dead-letter queue and replay tool
+
+## Phase 8: Deploy and load test (M6)
+- [ ] Deploy with HTTPS
+- [ ] k6 script and report
+
+## Phase 9: Docs and bonus
+- [ ] OpenAPI, README, architecture diagram
+- [ ] Nearest store with stock
+- [ ] Restock suggestions
+- [ ] Helm chart on k3s

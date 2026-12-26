@@ -1,0 +1,2 @@
+com.blinkut.common.web.WebAutoConfiguration
+com.blinkut.common.web.SecurityAutoConfiguration

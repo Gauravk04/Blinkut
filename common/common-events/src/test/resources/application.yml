@@ -1,0 +1,12 @@
+blinkut:
+  security:
+    jwt-secret: test-secret-that-is-at-least-32-bytes-long
+  events:
+    partitions: 3
+    retry-delay-millis: 50
+spring:
+  flyway:
+    locations: classpath:db/framework/events
+  kafka:
+    consumer:
+      auto-offset-reset: earliest

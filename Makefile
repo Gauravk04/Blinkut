@@ -1,0 +1,20 @@
+# Testcontainers needs these two variables when Docker runs in Colima.
+COLIMA_SOCK := $(HOME)/.colima/default/docker.sock
+ifneq ($(wildcard $(COLIMA_SOCK)),)
+export DOCKER_HOST := unix://$(COLIMA_SOCK)
+export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE := /var/run/docker.sock
+endif
+
+test:
+	./mvnw -B verify
+
+infra:
+	docker compose up -d --wait
+
+up:
+	docker compose --profile app up -d --build --wait
+
+down:
+	docker compose --profile app down
+
+.PHONY: test infra up down

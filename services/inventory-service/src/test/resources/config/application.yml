@@ -1,0 +1,9 @@
+# These tests run without a broker; the relay is tested in common-events.
+blinkut:
+  outbox:
+    relay:
+      enabled: false
+spring:
+  kafka:
+    admin:
+      auto-create: false
