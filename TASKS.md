@@ -38,7 +38,8 @@ A phase is ticked only after its check passes. Design details are in [PLAN.md](P
 - [x] Check: catalog stays up with inventory stopped
 
 ## Phase 5: Observability (M7)
-- [ ] RED metrics, Loki logs, Grafana dashboard
+- [x] RED and business metrics, Loki logs, Grafana dashboard
+- [x] Check: one correlation ID traces an order across the services
 
 ## Phase 6: AI ops (M7)
 - [ ] MCP tools and ask endpoint

@@ -1,4 +1,6 @@
 # So that "up --wait" returns only once each Java service answers.
+name: blinkut
+
 x-app-health: &app-health
   interval: 3s
   retries: 40
@@ -54,8 +56,10 @@ services:
       CATALOG_URL: http://catalog-service:8084
       RATE_LIMIT_PER_SECOND: ${RATE_LIMIT_PER_SECOND:-10}
       RATE_LIMIT_BURST: ${RATE_LIMIT_BURST:-20}
+      # Keeps metrics off the public port.
+      MANAGEMENT_SERVER_PORT: 9080
     ports: ["8080:8080"]
-    healthcheck: {<<: *app-health, test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]}
+    healthcheck: {<<: *app-health, test: ["CMD", "curl", "-fsS", "http://localhost:9080/actuator/health"]}
     depends_on:
       redis: {condition: service_healthy}
 
@@ -129,6 +133,43 @@ services:
     depends_on:
       redis: {condition: service_healthy}
       redpanda: {condition: service_healthy}
+
+  prometheus:
+    profiles: ["observe"]
+    image: prom/prometheus:v3.17.0
+    ports: ["127.0.0.1:9090:9090"]
+    volumes: ["./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+
+  loki:
+    profiles: ["observe"]
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/loki.yml"]
+    ports: ["127.0.0.1:3100:3100"]
+    volumes: ["./deploy/observability/loki.yml:/etc/loki/loki.yml:ro"]
+
+  # Reads container logs through the Docker socket, which gives it wide access to the host:
+  # it publishes no port.
+  alloy:
+    profiles: ["observe"]
+    image: grafana/alloy:v1.23.0
+    command: ["run", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./deploy/observability/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on: [loki]
+
+  grafana:
+    profiles: ["observe"]
+    image: grafana/grafana:13.4.1
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/blinkut.json
+    ports: ["127.0.0.1:3000:3000"]
+    volumes:
+      - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus, loki]
 
   notification-worker:
     healthcheck: {<<: *app-health, test: ["CMD", "curl", "-fsS", "http://localhost:8085/actuator/health"]}

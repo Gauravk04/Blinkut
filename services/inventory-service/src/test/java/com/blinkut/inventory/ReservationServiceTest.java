@@ -9,6 +9,8 @@ import com.blinkut.common.test.RedisTestConfiguration;
 import com.blinkut.common.web.ApiException;
 import com.blinkut.common.web.ErrorCode;
 import com.blinkut.inventory.domain.Reservation;
+import com.blinkut.inventory.domain.StockMetrics;
+import io.micrometer.core.instrument.MeterRegistry;
 import com.blinkut.inventory.domain.ReservationService;
 import com.blinkut.inventory.domain.StockKey;
 import java.util.UUID;
@@ -25,6 +27,30 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 class ReservationServiceTest {
     @Autowired ReservationService service;
     @Autowired JdbcClient jdbc;
+    @Autowired MeterRegistry meters;
+
+    @Test
+    void reportsStockThatDisagreesWithItsReservations() {
+        StockKey key = seeded(5);
+        service.reserve(key, "u1", 2);
+        assertThat(mismatched()).isZero();
+
+        setReserved(key, 3);
+        assertThat(mismatched()).isEqualTo(1);
+        setReserved(key, 2);
+    }
+
+    private double mismatched() {
+        return meters.get(StockMetrics.MISMATCHED).gauge().value();
+    }
+
+    private void setReserved(StockKey key, int reserved) {
+        jdbc.sql("UPDATE stock SET reserved = :reserved WHERE store_id = :store AND product_id = :product")
+                .param("reserved", reserved)
+                .param("store", key.storeId())
+                .param("product", key.productId())
+                .update();
+    }
 
     @Test
     void neverOversellsUnderConcurrency() {

@@ -12,10 +12,10 @@ infra:
 	docker compose up -d --wait
 
 up:
-	docker compose --profile app up -d --build --wait
+	docker compose --profile app --profile observe up -d --build --wait
 
 down:
-	docker compose --profile app down
+	docker compose --profile app --profile observe down
 
 .PHONY: test infra up down
 

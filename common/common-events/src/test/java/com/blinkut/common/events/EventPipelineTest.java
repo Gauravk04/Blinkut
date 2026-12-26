@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.blinkut.common.test.PostgresTestConfiguration;
 import com.blinkut.common.test.RedpandaTestConfiguration;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -72,6 +73,7 @@ class EventPipelineTest {
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired KafkaTemplate<String, String> kafka;
     @Autowired NoteConsumer consumer;
+    @Autowired OutboxMetrics metrics;
 
     @Test
     void deliversInOrderOnceAndDeadLettersWhatFails() throws InterruptedException {
@@ -98,6 +100,18 @@ class EventPipelineTest {
     void publishingOutsideATransactionIsRefused() {
         assertThatThrownBy(() -> publish(new Note(0, false)))
                 .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    @Test
+    void reportsAnEmptyOutboxOnceEverythingIsSent() throws InterruptedException {
+        var meters = new SimpleMeterRegistry();
+        metrics.bindTo(meters);
+        // A topic the ordering test does not listen to, so the two cannot affect each other.
+        new TransactionTemplate(transactionManager).executeWithoutResult(s -> publisher.publish(
+                Topic.PAYMENT_EVENTS, "key", UUID.randomUUID().toString(), TestEventType.NOTED, new Note(0, false)));
+
+        await(() -> meters.get(OutboxMetrics.PENDING).gauge().value() == 0);
+        assertThat(meters.get(OutboxMetrics.OLDEST_AGE).gauge().value()).isZero();
     }
 
     private void publish(Note note) {

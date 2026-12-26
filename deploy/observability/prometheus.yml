@@ -1,0 +1,20 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: blinkut
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - gateway:9080
+          - inventory-service:8081
+          - checkout-service:8082
+          - payment-mock:8083
+          - catalog-service:8084
+          - notification-worker:8085
+
+  # Consumer lag and dead-letter queue sizes come from the broker's offsets.
+  - job_name: redpanda
+    metrics_path: /public_metrics
+    static_configs:
+      - targets: [redpanda:9644]

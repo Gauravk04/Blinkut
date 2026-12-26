@@ -1,6 +1,7 @@
 package com.blinkut.inventory.web;
 
 import com.blinkut.common.web.ErrorCode;
+import com.blinkut.common.web.ErrorCounter;
 import com.blinkut.common.web.ErrorResponse;
 import java.time.Duration;
 import org.springframework.core.Ordered;
@@ -17,8 +18,15 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 class DatabaseOverloadHandler {
     private static final Duration RETRY_AFTER = Duration.ofSeconds(1);
 
+    private final ErrorCounter errors;
+
+    DatabaseOverloadHandler(ErrorCounter errors) {
+        this.errors = errors;
+    }
+
     @ExceptionHandler(CannotCreateTransactionException.class)
     ResponseEntity<ErrorResponse> handle() {
+        errors.count(ErrorCode.OVERLOADED);
         return ResponseEntity.status(ErrorCode.OVERLOADED.status())
                 .header(HttpHeaders.RETRY_AFTER, Long.toString(RETRY_AFTER.toSeconds()))
                 .body(ErrorResponse.of(ErrorCode.OVERLOADED));

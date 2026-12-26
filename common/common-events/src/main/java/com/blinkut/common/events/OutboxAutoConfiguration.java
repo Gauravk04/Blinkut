@@ -21,6 +21,11 @@ public class OutboxAutoConfiguration {
     }
 
     @Bean
+    OutboxMetrics outboxMetrics(JdbcClient jdbc) {
+        return new OutboxMetrics(jdbc);
+    }
+
+    @Bean
     ProcessedEvents processedEvents(JdbcClient jdbc, PlatformTransactionManager transactionManager) {
         return new ProcessedEvents(jdbc, transactionManager);
     }

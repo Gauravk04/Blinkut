@@ -13,6 +13,7 @@ import com.blinkut.common.web.TokenService;
 import com.blinkut.contracts.order.OrderStatus;
 import com.blinkut.contracts.payment.PaymentOutcome;
 import com.blinkut.contracts.payment.PaymentState;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -114,6 +115,7 @@ class CheckoutFlowTest {
     @Autowired FakeInventory inventory;
     @Autowired FakePayments payments;
     @Autowired JdbcClient jdbc;
+    @Autowired MeterRegistry meters;
 
     private final HttpClient http = HttpClient.newHttpClient();
     private final HmacSigner signer = new HmacSigner("whsec_test", Duration.ofMinutes(5), Clock.systemUTC());
@@ -137,6 +139,8 @@ class CheckoutFlowTest {
         await(order, OrderStatus.CONFIRMED);
         assertThat(inventory.confirmed).contains(reservation);
         assertThat(eventCount(order, "order.events")).isEqualTo(2); // created and confirmed
+        assertThat(meters.get("blinkut.orders").tag("status", OrderStatus.CONFIRMED.name()).counter().count())
+                .isPositive();
     }
 
     @Test

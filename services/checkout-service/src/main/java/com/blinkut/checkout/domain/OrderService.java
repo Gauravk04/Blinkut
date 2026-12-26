@@ -13,6 +13,7 @@ import com.blinkut.contracts.payment.PaymentEventType;
 import com.blinkut.contracts.payment.PaymentWebhook;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,9 +24,11 @@ public class OrderService {
     private final StateTransitions transitions;
     private final OutboxPublisher outbox;
     private final CheckoutProperties properties;
+    private final ApplicationEventPublisher events;
 
     OrderService(OrderRepository orders, StateTransitions transitions, OutboxPublisher outbox,
-            CheckoutProperties properties) {
+            CheckoutProperties properties, ApplicationEventPublisher events) {
+        this.events = events;
         this.orders = orders;
         this.transitions = transitions;
         this.outbox = outbox;
@@ -37,7 +40,10 @@ public class OrderService {
     public Order create(UUID reservationId, String userId, String storeId, String productId, int qty) {
         var created = orders.insert(UUID.randomUUID(), reservationId, userId, storeId, productId, qty,
                 properties.unitPrice() * qty, properties.paymentTimeout(), CorrelationId.current());
-        created.ifPresent(order -> publish(OrderEventType.ORDER_CREATED, order, order.status()));
+        created.ifPresent(order -> {
+            publish(OrderEventType.ORDER_CREATED, order, order.status());
+            events.publishEvent(new OrderMoved(order.id(), null, order.status()));
+        });
         return created.orElseGet(() -> orders.findByReservation(reservationId).orElseThrow());
     }
 
@@ -48,6 +54,7 @@ public class OrderService {
             return false;
         }
         orders.dueNow(id);
+        events.publishEvent(new OrderMoved(id, from, to));
         Order order = orders.find(id).orElseThrow();
         switch (to) {
             case CONFIRMED -> publish(OrderEventType.ORDER_CONFIRMED, order, to);

@@ -3,7 +3,7 @@
 Zero-oversell inventory for a festival spike. Java 21, Spring Boot 4, PostgreSQL, Redpanda, Redis.
 
 **Status:** work in progress. The shared framework, gateway, inventory, checkout, mock payment,
-catalog, notifications and spike protection are built; see
+catalog, notifications, spike protection and observability are built; see
 [TASKS.md](TASKS.md). Design: [PLAN.md](PLAN.md). Framework: [docs/FRAMEWORK.md](docs/FRAMEWORK.md).
 
 ## Run
@@ -55,6 +55,21 @@ Clients use the gateway on port 8080. The other ports are bound to localhost for
 | Waiting room per product (429 with `X-Queue-Position`) | 200 admissions per second | `ADMISSIONS_PER_SECOND` |
 | Concurrent requests per backend | 200 | `MAX_CONCURRENT_PER_BACKEND` |
 | Catalog cache | 1s fresh, 5m if Redis fails | `blinkut.catalog.cache.*` |
+
+## Observability
+
+`make up` also starts these, on localhost only.
+
+| Tool | Address | For |
+|---|---|---|
+| Grafana | localhost:3000 (user `admin`, password `GRAFANA_PASSWORD`) | dashboard and log search |
+| Prometheus | localhost:9090 | metrics |
+| Loki | localhost:3100 | logs |
+
+The dashboard shows rate, errors and latency per service, refusals by error code, order states,
+mismatched stock rows (oversell, which must stay 0), outbox lag, consumer lag and dead-letter
+queues. To follow one request, paste its `X-Correlation-Id` response header, or an order ID, into
+the log search box.
 
 ## Events
 

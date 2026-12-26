@@ -1,0 +1,85 @@
+{
+  "uid": "blinkut",
+  "title": "Blinkut Flash Sale",
+  "time": { "from": "now-30m", "to": "now" },
+  "refresh": "5s",
+  "schemaVersion": 39,
+  "templating": {
+    "list": [
+      { "name": "search", "label": "Search logs (correlation or order ID)", "type": "textbox", "query": "", "current": { "text": "", "value": "" } }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1, "title": "Requests per second", "type": "timeseries",
+      "gridPos": { "x": 0, "y": 0, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [ { "refId": "A", "legendFormat": "{{application}}",
+        "expr": "sum by (application) (rate(http_server_requests_seconds_count{uri!~\"/actuator.*\"}[1m]))" } ]
+    },
+    {
+      "id": 2, "title": "Server error ratio (5xx)", "type": "timeseries",
+      "gridPos": { "x": 8, "y": 0, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0 }, "overrides": [] },
+      "targets": [ { "refId": "A", "legendFormat": "{{application}}",
+        "expr": "(sum by (application) (rate(http_server_requests_seconds_count{status=~\"5..\", uri!~\"/actuator.*\"}[1m])) or sum by (application) (rate(http_server_requests_seconds_count{uri!~\"/actuator.*\"}[1m])) * 0) / sum by (application) (rate(http_server_requests_seconds_count{uri!~\"/actuator.*\"}[1m]))" } ]
+    },
+    {
+      "id": 3, "title": "Latency, 95th percentile", "type": "timeseries",
+      "gridPos": { "x": 16, "y": 0, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [ { "refId": "A", "legendFormat": "{{application}}",
+        "expr": "histogram_quantile(0.95, sum by (application, le) (rate(http_server_requests_seconds_bucket{uri!~\"/actuator.*\"}[1m])))" } ]
+    },
+    {
+      "id": 4, "title": "Refusals and errors by code, per second", "type": "timeseries",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "targets": [ { "refId": "A", "legendFormat": "{{application}} {{code}}",
+        "expr": "sum by (application, code) (rate(blinkut_api_errors_total[1m]))" } ]
+    },
+    {
+      "id": 5, "title": "Orders entering each state, per second", "type": "timeseries",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "targets": [ { "refId": "A", "legendFormat": "{{status}}",
+        "expr": "sum by (status) (rate(blinkut_orders_total[1m]))" } ]
+    },
+    {
+      "id": 6, "title": "Oversold or mismatched stock rows", "type": "stat",
+      "gridPos": { "x": 0, "y": 16, "w": 6, "h": 8 },
+      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] } }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "max(blinkut_stock_mismatched)" } ]
+    },
+    {
+      "id": 7, "title": "Outbox: events waiting and oldest age", "type": "timeseries",
+      "gridPos": { "x": 6, "y": 16, "w": 6, "h": 8 },
+      "targets": [
+        { "refId": "A", "legendFormat": "{{application}} waiting", "expr": "max by (application) (blinkut_outbox_pending)" },
+        { "refId": "B", "legendFormat": "{{application}} age (s)", "expr": "max by (application) (blinkut_outbox_oldest_age_seconds)" }
+      ]
+    },
+    {
+      "id": 8, "title": "Consumer lag", "type": "timeseries",
+      "gridPos": { "x": 12, "y": 16, "w": 6, "h": 8 },
+      "targets": [ { "refId": "A", "legendFormat": "{{redpanda_group}} {{redpanda_topic}}",
+        "expr": "sum by (redpanda_group, redpanda_topic) (max by (redpanda_topic, redpanda_partition) (redpanda_kafka_max_offset) - on (redpanda_topic, redpanda_partition) group_right redpanda_kafka_consumer_group_committed_offset)" } ]
+    },
+    {
+      "id": 9, "title": "Dead-letter queue size", "type": "timeseries",
+      "gridPos": { "x": 18, "y": 16, "w": 6, "h": 8 },
+      "targets": [ { "refId": "A", "legendFormat": "{{redpanda_topic}}",
+        "expr": "sum by (redpanda_topic) (redpanda_kafka_max_offset{redpanda_topic=~\".*[.]dlq\"})" } ]
+    },
+    {
+      "id": 10, "title": "Warnings and errors", "type": "logs",
+      "datasource": { "type": "loki", "uid": "loki" },
+      "gridPos": { "x": 0, "y": 24, "w": 24, "h": 8 },
+      "targets": [ { "refId": "A", "expr": "{level=~\"WARN|ERROR\"}" } ]
+    },
+    {
+      "id": 11, "title": "Log search", "type": "logs",
+      "datasource": { "type": "loki", "uid": "loki" },
+      "gridPos": { "x": 0, "y": 32, "w": 24, "h": 12 },
+      "targets": [ { "refId": "A", "expr": "{service=~\".+\"} |= `$search`" } ]
+    }
+  ]
+}
