@@ -45,7 +45,8 @@ class OrderNotifier extends IdempotentConsumer<OrderEventType, OrderChanged> {
 }
 ```
 
-(`OrderEventType` and `OrderChanged` arrive with the checkout service.)
+A service without a database, such as the catalog, excludes `DataSourceAutoConfiguration` and gets
+only the broker side: the event reader, retries, DLQ and topics.
 
 A message that cannot be read goes to `<topic>.dlq` at once; one that fails to process is retried first.
 

@@ -1,1 +1,2 @@
 com.blinkut.common.events.EventsAutoConfiguration
+com.blinkut.common.events.OutboxAutoConfiguration

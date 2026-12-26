@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "order.events payload",
+  "description": "Keyed by order_id. amount is in paise.",
+  "x-topic": "order.events",
+  "x-event-types": ["ORDER_CREATED", "ORDER_CONFIRMED", "ORDER_CANCELLED", "ORDER_REFUNDED"],
+  "type": "object",
+  "required": ["order_id", "reservation_id", "user_id", "store_id", "product_id", "qty", "amount", "status"],
+  "properties": {
+    "order_id": {"type": "string", "format": "uuid"},
+    "reservation_id": {"type": "string", "format": "uuid"},
+    "user_id": {"type": "string"},
+    "store_id": {"type": "string"},
+    "product_id": {"type": "string"},
+    "qty": {"type": "integer", "minimum": 1},
+    "amount": {"type": "integer", "minimum": 0},
+    "status": {"enum": ["PENDING_PAYMENT", "CONFIRMING", "CONFIRMED", "CANCELLING", "CANCELLED", "REFUNDING", "REFUNDED"]}
+  }
+}

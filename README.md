@@ -2,7 +2,8 @@
 
 Zero-oversell inventory for a festival spike. Java 21, Spring Boot 4, PostgreSQL, Redpanda, Redis.
 
-**Status:** work in progress. The shared framework, inventory, checkout and mock payment are built; see
+**Status:** work in progress. The shared framework, inventory, checkout, mock payment, catalog and
+notifications are built; see
 [TASKS.md](TASKS.md). Design: [PLAN.md](PLAN.md). Framework: [docs/FRAMEWORK.md](docs/FRAMEWORK.md).
 
 ## Run
@@ -40,5 +41,12 @@ The mock payment provider answers after a short delay and fails some payments on
 | inventory-service | 8081 | `/api/cart/reserve`, `/api/eval/setup` |
 | checkout-service | 8082 | `/api/checkout`, `/api/orders/:id`, `/api/payments/webhook` |
 | payment-mock | internal | used by checkout |
+| catalog-service | 8084 | `/api/stores/:storeId/products` |
+| notification-worker | internal | consumes order events |
 
 One address for all routes arrives with the gateway (Phase 4).
+
+## Events
+
+Schemas are in [contracts/schemas](contracts/schemas). Topics are kept indefinitely, so the catalog
+can be rebuilt from them. If Redis loses its data, run `make replay`.

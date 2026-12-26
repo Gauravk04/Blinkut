@@ -3,7 +3,9 @@ FROM eclipse-temurin:21-jdk AS build
 ARG SERVICE
 WORKDIR /src
 COPY . .
-RUN ./mvnw -q -B -pl services/${SERVICE} -am package -DskipTests
+# The dependency cache is shared by all service builds, so each file is downloaded once.
+RUN --mount=type=cache,target=/root/.m2,sharing=locked \
+    ./mvnw -q -B -Dmaven.wagon.http.retryHandler.count=3 -pl services/${SERVICE} -am package -DskipTests
 
 FROM eclipse-temurin:21-jre
 ARG SERVICE

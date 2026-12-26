@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "inventory.events payload",
+  "description": "Keyed by product_id. Carries the current stock level, so the newest version wins.",
+  "x-topic": "inventory.events",
+  "x-event-types": ["STOCK_SEEDED", "STOCK_RESERVED", "RESERVATION_CONFIRMED", "RESERVATION_RELEASED", "RESERVATION_EXPIRED"],
+  "type": "object",
+  "required": ["store_id", "product_id", "qty", "available", "version"],
+  "properties": {
+    "store_id": {"type": "string"},
+    "product_id": {"type": "string"},
+    "reservation_id": {"type": ["string", "null"], "format": "uuid"},
+    "user_id": {"type": ["string", "null"]},
+    "qty": {"type": "integer", "minimum": 0},
+    "available": {"type": "integer", "minimum": 0},
+    "version": {"type": "integer", "minimum": 1}
+  }
+}

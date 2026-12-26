@@ -26,10 +26,10 @@ A phase is ticked only after its check passes. Design details are in [PLAN.md](P
 - [x] Check: success, failure, timeout, duplicate and late webhook tests
 
 ## Phase 3: Events (M4)
-- [ ] catalog-service read model and `GET /api/stores/:storeId/products`
-- [ ] notification-worker
-- [ ] Replay tool and event JSON Schemas
-- [ ] Check: read model updates within seconds and replay rebuilds it
+- [x] catalog-service read model and `GET /api/stores/:storeId/products`
+- [x] notification-worker
+- [x] Replay tool and event JSON Schemas
+- [x] Check: read model updates within seconds and replay rebuilds it
 
 ## Phase 4: Spike protection (M5)
 - [ ] gateway: routing, rate limits, waiting room, load shedding

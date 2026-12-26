@@ -21,3 +21,6 @@ down:
 
 e2e:
 	./scripts/e2e.py
+
+replay:
+	set -a && . ./.env && ./scripts/replay-catalog.py

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "payment.events payload, also the body of POST /api/payments/webhook",
+  "description": "Keyed by order_id. amount is in paise.",
+  "x-topic": "payment.events",
+  "x-event-types": ["PAYMENT_SUCCEEDED", "PAYMENT_FAILED"],
+  "type": "object",
+  "required": ["event_id", "type", "order_id"],
+  "properties": {
+    "event_id": {"type": "string"},
+    "type": {"enum": ["PAYMENT_SUCCEEDED", "PAYMENT_FAILED"]},
+    "order_id": {"type": "string", "format": "uuid"},
+    "amount": {"type": "integer", "minimum": 0}
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Event envelope",
+  "description": "Every message on every topic. payload is described by the schema of its topic.",
+  "type": "object",
+  "required": ["event_id", "type", "schema_version", "occurred_at", "correlation_id", "aggregate_id", "payload"],
+  "properties": {
+    "event_id": {"type": "string", "format": "uuid", "description": "Unique per event; consumers use it to skip repeats"},
+    "type": {"type": "string"},
+    "schema_version": {"type": "integer", "minimum": 1},
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "correlation_id": {"type": "string"},
+    "aggregate_id": {"type": "string"},
+    "payload": {"type": "object"}
+  }
+}

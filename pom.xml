@@ -22,6 +22,8 @@
     <module>services/inventory-service</module>
     <module>services/checkout-service</module>
     <module>services/payment-mock</module>
+    <module>services/catalog-service</module>
+    <module>services/notification-worker</module>
   </modules>
 
   <properties>
