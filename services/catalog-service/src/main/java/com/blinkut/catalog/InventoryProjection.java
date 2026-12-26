@@ -19,12 +19,14 @@ import org.springframework.stereotype.Component;
 public class InventoryProjection extends EventConsumer<InventoryEventType, StockChanged>
         implements ConsumerSeekAware {
     private final CatalogReadModel readModel;
+    private final CatalogCache cache;
     private final ThreadLocal<ConsumerSeekCallback> threadCallback = new ThreadLocal<>();
     private final Map<TopicPartition, ConsumerSeekCallback> assigned = new ConcurrentHashMap<>();
 
-    InventoryProjection(EventReader reader, CatalogReadModel readModel) {
+    InventoryProjection(EventReader reader, CatalogReadModel readModel, CatalogCache cache) {
         super(reader, InventoryEventType.class, StockChanged.class);
         this.readModel = readModel;
+        this.cache = cache;
     }
 
     @KafkaListener(topics = Topic.Names.INVENTORY_EVENTS, groupId = "catalog-service",
@@ -35,7 +37,10 @@ public class InventoryProjection extends EventConsumer<InventoryEventType, Stock
 
     @Override
     protected void process(EventEnvelope<InventoryEventType, StockChanged> event) {
-        readModel.apply(event.payload()); // every inventory event carries the full current level
+        // Every inventory event carries the full current level.
+        if (readModel.apply(event.payload())) {
+            cache.refresh(event.payload().storeId());
+        }
     }
 
     /** Rereads this instance's partitions from the start; returns how many there are. */

@@ -32,10 +32,10 @@ A phase is ticked only after its check passes. Design details are in [PLAN.md](P
 - [x] Check: read model updates within seconds and replay rebuilds it
 
 ## Phase 4: Spike protection (M5)
-- [ ] gateway: routing, rate limits, waiting room, load shedding
-- [ ] Redis sold-out filter with reconciliation
-- [ ] Catalog caching
-- [ ] Check: catalog stays up with inventory stopped
+- [x] gateway: routing, rate limits, load shedding
+- [x] inventory: waiting room and Redis sold-out filter
+- [x] Catalog caching
+- [x] Check: catalog stays up with inventory stopped
 
 ## Phase 5: Observability (M7)
 - [ ] RED metrics, Loki logs, Grafana dashboard

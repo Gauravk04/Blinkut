@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.blinkut.common.test.PostgresTestConfiguration;
+import com.blinkut.common.test.RedisTestConfiguration;
 import com.blinkut.common.web.ApiException;
 import com.blinkut.common.web.ErrorCode;
 import com.blinkut.inventory.domain.ReservationService;
@@ -19,7 +20,7 @@ import org.springframework.context.annotation.Import;
         "blinkut.security.jwt-secret=test-secret-that-is-at-least-32-bytes-long",
         "blinkut.reservation.ttl=300ms",
         "blinkut.reservation.expiry-interval=1h"})
-@Import(PostgresTestConfiguration.class)
+@Import({PostgresTestConfiguration.class, RedisTestConfiguration.class})
 class CheckoutHoldTest {
     @Autowired ReservationService service;
 

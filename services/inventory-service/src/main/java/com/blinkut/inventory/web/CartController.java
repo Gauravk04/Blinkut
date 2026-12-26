@@ -1,5 +1,7 @@
 package com.blinkut.inventory.web;
 
+import com.blinkut.common.web.ApiException;
+import com.blinkut.common.web.ErrorCode;
 import com.blinkut.common.web.Permission;
 import com.blinkut.common.web.RequiresPermission;
 import com.blinkut.inventory.domain.Reservation;
@@ -28,16 +30,27 @@ class CartController {
     record ReserveResponse(UUID reservationId, Instant expiresAt) {}
 
     private final ReservationService service;
+    private final AdmissionGate gate;
 
-    CartController(ReservationService service) {
+    CartController(ReservationService service, AdmissionGate gate) {
         this.service = service;
+        this.gate = gate;
     }
 
     @RequiresPermission(Permission.CART_RESERVE)
     @PostMapping("/api/cart/reserve")
     ReserveResponse reserve(@Valid @RequestBody ReserveRequest request, @AuthenticationPrincipal Jwt user) {
-        Reservation reservation = service.reserve(
-                new StockKey(request.storeId(), request.productId()), user.getSubject(), request.qty());
-        return new ReserveResponse(reservation.id(), reservation.expiresAt());
+        var stock = new StockKey(request.storeId(), request.productId());
+        gate.admit(stock, user.getSubject());
+        try {
+            Reservation reservation = service.reserve(stock, user.getSubject(), request.qty());
+            return new ReserveResponse(reservation.id(), reservation.expiresAt());
+        } catch (ApiException e) {
+            // Only a refused single unit proves there is nothing left for anyone.
+            if (e.code() == ErrorCode.SOLD_OUT && request.qty() == 1) {
+                gate.markSoldOut(stock);
+            }
+            throw e;
+        }
     }
 }

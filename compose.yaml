@@ -1,3 +1,8 @@
+# So that "up --wait" returns only once each Java service answers.
+x-app-health: &app-health
+  interval: 3s
+  retries: 40
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -35,6 +40,25 @@ services:
       interval: 5s
       retries: 20
 
+  # The only entry point; the service ports below are bound to localhost for debugging.
+  gateway:
+    profiles: ["app"]
+    build:
+      context: .
+      args: {SERVICE: gateway}
+    environment:
+      REDIS_HOST: redis
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      INVENTORY_URL: http://inventory-service:8081
+      CHECKOUT_URL: http://checkout-service:8082
+      CATALOG_URL: http://catalog-service:8084
+      RATE_LIMIT_PER_SECOND: ${RATE_LIMIT_PER_SECOND:-10}
+      RATE_LIMIT_BURST: ${RATE_LIMIT_BURST:-20}
+    ports: ["8080:8080"]
+    healthcheck: {<<: *app-health, test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]}
+    depends_on:
+      redis: {condition: service_healthy}
+
   inventory-service:
     profiles: ["app"]
     build:
@@ -47,9 +71,13 @@ services:
       KAFKA_BOOTSTRAP: redpanda:9092
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       EVAL_MODE: ${EVAL_MODE:-false}
-    ports: ["8081:8081"]
+      REDIS_HOST: redis
+      ADMISSIONS_PER_SECOND: ${ADMISSIONS_PER_SECOND:-200}
+    ports: ["127.0.0.1:8081:8081"]
+    healthcheck: {<<: *app-health, test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health"]}
     depends_on:
       postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
       redpanda: {condition: service_healthy}
 
   checkout-service:
@@ -67,7 +95,8 @@ services:
       PAYMENT_TIMEOUT: ${PAYMENT_TIMEOUT:-60s}
       INVENTORY_URL: http://inventory-service:8081
       PAYMENT_URL: http://payment-mock:8083
-    ports: ["8082:8082"]
+    ports: ["127.0.0.1:8082:8082"]
+    healthcheck: {<<: *app-health, test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health"]}
     depends_on:
       postgres: {condition: service_healthy}
       redpanda: {condition: service_healthy}
@@ -84,6 +113,7 @@ services:
       PAYMENT_FAILURE_RATE: ${PAYMENT_FAILURE_RATE:-0.1}
       PAYMENT_DUPLICATE_RATE: ${PAYMENT_DUPLICATE_RATE:-0.1}
       PAYMENT_LOST_RATE: ${PAYMENT_LOST_RATE:-0.02}
+    healthcheck: {<<: *app-health, test: ["CMD", "curl", "-fsS", "http://localhost:8083/actuator/health"]}
 
   catalog-service:
     profiles: ["app"]
@@ -94,12 +124,14 @@ services:
       REDIS_HOST: redis
       KAFKA_BOOTSTRAP: redpanda:9092
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
-    ports: ["8084:8084"]
+    ports: ["127.0.0.1:8084:8084"]
+    healthcheck: {<<: *app-health, test: ["CMD", "curl", "-fsS", "http://localhost:8084/actuator/health"]}
     depends_on:
       redis: {condition: service_healthy}
       redpanda: {condition: service_healthy}
 
   notification-worker:
+    healthcheck: {<<: *app-health, test: ["CMD", "curl", "-fsS", "http://localhost:8085/actuator/health"]}
     profiles: ["app"]
     build:
       context: .

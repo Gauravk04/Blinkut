@@ -18,11 +18,11 @@ class CatalogController {
 
     record Replay(int partitions) {}
 
-    private final CatalogReadModel readModel;
+    private final CatalogCache cache;
     private final InventoryProjection projection;
 
-    CatalogController(CatalogReadModel readModel, InventoryProjection projection) {
-        this.readModel = readModel;
+    CatalogController(CatalogCache cache, InventoryProjection projection) {
+        this.cache = cache;
         this.projection = projection;
     }
 
@@ -32,7 +32,7 @@ class CatalogController {
         if (storeId.length() > MAX_ID_LENGTH) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED);
         }
-        return new StoreProducts(storeId, readModel.products(storeId));
+        return new StoreProducts(storeId, cache.products(storeId));
     }
 
     @RequiresPermission(Permission.CATALOG_REPLAY)

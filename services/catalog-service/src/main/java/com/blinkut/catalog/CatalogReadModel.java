@@ -29,11 +29,12 @@ public class CatalogReadModel {
         this.redis = redis;
     }
 
-    /** Applies a stock event; repeats and out-of-date events change nothing. */
-    public void apply(StockChanged change) {
-        redis.execute(APPLY_IF_NEWER,
+    /** Applies a stock event; false for repeats and out-of-date events, which change nothing. */
+    public boolean apply(StockChanged change) {
+        Long applied = redis.execute(APPLY_IF_NEWER,
                 List.of(versionKey(change.storeId()), availableKey(change.storeId())),
                 change.productId(), Long.toString(change.version()), Integer.toString(change.available()));
+        return applied == 1;
     }
 
     /** The store's products, ordered by ID. */

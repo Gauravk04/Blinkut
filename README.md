@@ -2,8 +2,8 @@
 
 Zero-oversell inventory for a festival spike. Java 21, Spring Boot 4, PostgreSQL, Redpanda, Redis.
 
-**Status:** work in progress. The shared framework, inventory, checkout, mock payment, catalog and
-notifications are built; see
+**Status:** work in progress. The shared framework, gateway, inventory, checkout, mock payment,
+catalog, notifications and spike protection are built; see
 [TASKS.md](TASKS.md). Design: [PLAN.md](PLAN.md). Framework: [docs/FRAMEWORK.md](docs/FRAMEWORK.md).
 
 ## Run
@@ -20,31 +20,41 @@ make down
 ## Try it
 
 ```sh
-curl -X POST localhost:8081/api/eval/setup -H 'Content-Type: application/json' \
+curl -X POST localhost:8080/api/eval/setup -H 'Content-Type: application/json' \
   -d '{"store_id":"s1","product_id":"p1","stock":2,"users":1}'
 
-curl -X POST localhost:8081/api/cart/reserve -H "Authorization: Bearer <token from above>" \
+curl -X POST localhost:8080/api/cart/reserve -H "Authorization: Bearer <token from above>" \
   -H 'Content-Type: application/json' -d '{"store_id":"s1","product_id":"p1","qty":1}'
 
-curl -X POST localhost:8082/api/checkout -H "Authorization: Bearer <token>" \
+curl -X POST localhost:8080/api/checkout -H "Authorization: Bearer <token>" \
   -H 'Idempotency-Key: my-key-1' -H 'Content-Type: application/json' \
   -d '{"reservation_id":"<id from reserve>"}'
 
-curl localhost:8082/api/orders/<order id> -H "Authorization: Bearer <token>"
+curl localhost:8080/api/orders/<order id> -H "Authorization: Bearer <token>"
 ```
 
 The mock payment provider answers after a short delay and fails some payments on purpose
 (`PAYMENT_FAILURE_RATE` in `.env`). `make e2e` runs the whole buying flow against the running stack.
 
+Clients use the gateway on port 8080. The other ports are bound to localhost for debugging.
+
 | Service | Port | Endpoints |
 |---|---|---|
+| gateway | 8080 | all `/api/**` routes below |
 | inventory-service | 8081 | `/api/cart/reserve`, `/api/eval/setup` |
 | checkout-service | 8082 | `/api/checkout`, `/api/orders/:id`, `/api/payments/webhook` |
 | payment-mock | internal | used by checkout |
 | catalog-service | 8084 | `/api/stores/:storeId/products` |
 | notification-worker | internal | consumes order events |
 
-One address for all routes arrives with the gateway (Phase 4).
+## Under load
+
+| Protection | Default | Setting |
+|---|---|---|
+| Rate limit per user (429 with `Retry-After`) | 10 per second, burst 20 | `RATE_LIMIT_PER_SECOND`, `RATE_LIMIT_BURST` |
+| Waiting room per product (429 with `X-Queue-Position`) | 200 admissions per second | `ADMISSIONS_PER_SECOND` |
+| Concurrent requests per backend | 200 | `MAX_CONCURRENT_PER_BACKEND` |
+| Catalog cache | 1s fresh, 5m if Redis fails | `blinkut.catalog.cache.*` |
 
 ## Events
 

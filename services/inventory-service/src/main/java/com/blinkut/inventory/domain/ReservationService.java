@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiFunction;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionAspectSupport;
@@ -30,9 +31,12 @@ public class ReservationService {
     private final StateTransitions transitions;
     private final OutboxPublisher outbox;
     private final ReservationProperties properties;
+    private final ApplicationEventPublisher events;
 
     ReservationService(StockRepository stock, ReservationRepository reservations,
-            StateTransitions transitions, OutboxPublisher outbox, ReservationProperties properties) {
+            StateTransitions transitions, OutboxPublisher outbox, ReservationProperties properties,
+            ApplicationEventPublisher events) {
+        this.events = events;
         this.stock = stock;
         this.reservations = reservations;
         this.transitions = transitions;
@@ -87,7 +91,11 @@ public class ReservationService {
     /** True when the reservation is released, including by an earlier call. */
     @Transactional
     public boolean release(UUID id) {
-        return close(id, RELEASED, InventoryEventType.RESERVATION_RELEASED, stock::giveBack);
+        boolean released = close(id, RELEASED, InventoryEventType.RESERVATION_RELEASED, stock::giveBack);
+        if (released) {
+            events.publishEvent(new StockReturned(reservations.find(id).orElseThrow().stock()));
+        }
+        return released;
     }
 
     @Transactional
@@ -98,6 +106,7 @@ public class ReservationService {
         Reservation reservation = reservations.find(id).orElseThrow();
         publish(InventoryEventType.RESERVATION_EXPIRED, reservation,
                 stock.giveBack(reservation.stock(), reservation.qty()));
+        events.publishEvent(new StockReturned(reservation.stock()));
         return true;
     }
 
@@ -114,6 +123,7 @@ public class ReservationService {
         outbox.publish(Topic.INVENTORY_EVENTS, key.productId(), key.productId(), InventoryEventType.STOCK_SEEDED,
                 new StockChanged(key.storeId(), key.productId(), null, null, onHand,
                         level.available(), level.version()));
+        events.publishEvent(new StockReturned(key));
     }
 
     private boolean close(UUID id, ReservationStatus target, InventoryEventType event,

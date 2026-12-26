@@ -3,6 +3,7 @@ package com.blinkut.inventory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.blinkut.common.test.PostgresTestConfiguration;
+import com.blinkut.common.test.RedisTestConfiguration;
 import com.blinkut.inventory.domain.ReservationRepository;
 import com.blinkut.inventory.domain.ReservationService;
 import com.blinkut.inventory.domain.ReservationStatus;
@@ -18,7 +19,7 @@ import org.springframework.context.annotation.Import;
         "blinkut.security.jwt-secret=test-secret-that-is-at-least-32-bytes-long",
         "blinkut.reservation.ttl=200ms",
         "blinkut.reservation.expiry-interval=100ms"})
-@Import(PostgresTestConfiguration.class)
+@Import({PostgresTestConfiguration.class, RedisTestConfiguration.class})
 class ReservationExpiryTest {
     @Autowired ReservationService service;
     @Autowired ReservationRepository reservations;

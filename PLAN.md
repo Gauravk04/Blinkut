@@ -24,7 +24,7 @@ The brief does not require a language. **Use Java 21 with Spring Boot.**
 ## 2. Architecture
 
 ```
-Client -> Gateway (auth, rate limit, waiting room, correlation ID)
+Client -> Gateway (auth, rate limit, load shedding, correlation ID)
             |-> catalog-service    -> Redis read model   <- Kafka
             |-> inventory-service  -> Postgres + outbox  -> Kafka
             |-> checkout-service   -> Postgres + outbox  -> Kafka
@@ -35,9 +35,9 @@ Prometheus + Loki -> Grafana, ops-copilot (MCP server + ask endpoint)
 
 | Service | Owns |
 |---|---|
-| gateway | Routing, JWT check, rate limits, waiting room, load shedding |
+| gateway | Routing, JWT check, rate limits, load shedding |
 | catalog-service | `GET /api/stores/:storeId/products`, read model, caching |
-| inventory-service | Stock and reservations, `POST /api/cart/reserve`, TTL expiry, eval setup |
+| inventory-service | Stock and reservations, `POST /api/cart/reserve`, waiting room, sold-out filter, TTL expiry, eval setup |
 | checkout-service | `POST /api/checkout`, `GET /api/orders/:id`, payment webhook, saga |
 | notification-worker | Order notifications from events (logged/stored mock) |
 | payment-mock | Delayed, signed, sometimes failing or duplicated webhooks |
@@ -103,7 +103,7 @@ UPDATE stock SET reserved = reserved + :qty, version = version + 1
 
 - A `CHECK (reserved >= 0 AND reserved <= on_hand)` constraint is the safety net.
 - The reservation row and outbox row are written in the same transaction.
-- A Redis counter in front rejects sold-out requests cheaply. It is only a filter: it can never approve a sale, and a reconciliation job repairs drift.
+- A Redis sold-out marker in front rejects requests cheaply. It is only a filter and can never approve a sale. It is cleared when stock returns and expires after 1 second, so a missed clear repairs itself.
 - Reservation states: `HELD -> CONFIRMED | RELEASED | EXPIRED`. Every transition is `UPDATE ... WHERE status = 'HELD'`, so only one of confirm, release or expiry can win.
 - An expiry job releases timed-out holds; the guarded transition makes it safe on several instances.
 
@@ -153,9 +153,10 @@ Webhook body (signed with `X-Signature: t=<seconds>,v1=<hex HMAC-SHA256(secret, 
 ### 3.4 Spike protection and caching (M5)
 
 - Token bucket rate limits in Redis, **per user** (not per IP, because a load test comes from few IPs). Over the limit returns 429 with `Retry-After`.
-- Waiting room for flash products: admits users at a set rate with a queue position. It activates only under load, so direct calls to `reserve` still follow the contract.
-- Backpressure: a concurrency limit and short timeouts on inventory; excess is shed with 429.
-- Catalog never calls inventory synchronously. It serves from Redis with a 1 second in-process cache, invalidated by events, and serves stale data if Redis is slow.
+- Waiting room for flash products, in inventory because it already reads the product from each request: 200 admissions per second per product, first come first served, with `X-Queue-Position` on the 429. It activates only under load, so direct calls to `reserve` still follow the contract.
+- Backpressure: the gateway caps concurrent requests per backend and times out slow ones; inventory sheds with 429 when it cannot get a database connection in time.
+- If Redis is down, the limits, waiting room and filter let requests through: the database still prevents oversell.
+- Catalog never calls inventory synchronously. It serves from Redis with a 1 second in-process cache, refreshed by events, and serves the last value for up to 5 minutes if Redis fails.
 
 ### 3.5 Observability and AI ops (M7)
 

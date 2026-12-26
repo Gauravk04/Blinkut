@@ -4,6 +4,9 @@ blinkut:
     relay:
       enabled: false
 spring:
+  datasource:
+    hikari:
+      connection-timeout: 30000 # 1,000 threads share the pool in the concurrency test
   kafka:
     admin:
       auto-create: false

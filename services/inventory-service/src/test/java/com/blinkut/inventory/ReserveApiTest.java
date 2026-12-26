@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.blinkut.common.test.Concurrently;
 import com.blinkut.common.test.PostgresTestConfiguration;
+import com.blinkut.common.test.RedisTestConfiguration;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -22,7 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
         "blinkut.security.jwt-secret=test-secret-that-is-at-least-32-bytes-long",
         "blinkut.eval.enabled=true"})
-@Import(PostgresTestConfiguration.class)
+@Import({PostgresTestConfiguration.class, RedisTestConfiguration.class})
 class ReserveApiTest {
     private static final String RESERVE = "{\"store_id\":\"s1\",\"product_id\":\"hot\",\"qty\":1}";
 

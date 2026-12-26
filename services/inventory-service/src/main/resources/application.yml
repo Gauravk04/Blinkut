@@ -15,6 +15,12 @@ spring:
     hikari:
       schema: inventory
       maximum-pool-size: ${DB_POOL_SIZE:20}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:2000}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms
   flyway:
     default-schema: inventory
     locations: classpath:db/migration,classpath:db/framework/events
@@ -33,6 +39,8 @@ blinkut:
     enabled: ${EVAL_MODE:false}
   reservation:
     ttl: ${RESERVATION_TTL:5m}
+  admission:
+    admissions-per-second: ${ADMISSIONS_PER_SECOND:200}
 
 management:
   endpoints:

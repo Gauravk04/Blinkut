@@ -20,6 +20,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         if (ex.retryAfter() != null) {
             response.header(HttpHeaders.RETRY_AFTER, Long.toString(Math.max(1, ex.retryAfter().toSeconds())));
         }
+        ex.headers().forEach(response::header);
         return response.body(ErrorResponse.of(ex.code()));
     }
 
