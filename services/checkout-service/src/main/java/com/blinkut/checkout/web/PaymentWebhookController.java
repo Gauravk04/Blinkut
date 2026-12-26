@@ -8,6 +8,7 @@ import com.blinkut.common.idempotency.IdempotencyExecutor;
 import com.blinkut.common.web.ApiException;
 import com.blinkut.common.web.ErrorCode;
 import com.blinkut.common.web.HmacSigner;
+import com.blinkut.common.web.PublicEndpoint;
 import com.blinkut.contracts.order.OrderStatus;
 import com.blinkut.contracts.payment.PaymentWebhook;
 import java.time.Clock;
@@ -44,6 +45,7 @@ class PaymentWebhookController {
         this.saga = saga;
     }
 
+    @PublicEndpoint
     @PostMapping("/api/payments/webhook")
     Accepted receive(@RequestBody byte[] body,
             @RequestHeader(name = "X-Signature", required = false) String signature) {

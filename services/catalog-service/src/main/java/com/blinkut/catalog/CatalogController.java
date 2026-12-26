@@ -2,6 +2,8 @@ package com.blinkut.catalog;
 
 import com.blinkut.common.web.ApiException;
 import com.blinkut.common.web.ErrorCode;
+import com.blinkut.common.web.Permission;
+import com.blinkut.common.web.RequiresPermission;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,6 +26,7 @@ class CatalogController {
         this.projection = projection;
     }
 
+    @RequiresPermission(Permission.CATALOG_READ)
     @GetMapping("/api/stores/{storeId}/products")
     StoreProducts products(@PathVariable String storeId) {
         if (storeId.length() > MAX_ID_LENGTH) {
@@ -32,6 +35,7 @@ class CatalogController {
         return new StoreProducts(storeId, readModel.products(storeId));
     }
 
+    @RequiresPermission(Permission.CATALOG_REPLAY)
     @PostMapping("/internal/catalog/replay")
     Replay replay() {
         return new Replay(projection.replay());

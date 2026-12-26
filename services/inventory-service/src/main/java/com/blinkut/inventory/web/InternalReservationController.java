@@ -1,5 +1,7 @@
 package com.blinkut.inventory.web;
 
+import com.blinkut.common.web.Permission;
+import com.blinkut.common.web.RequiresPermission;
 import com.blinkut.inventory.domain.Reservation;
 import com.blinkut.inventory.domain.ReservationService;
 import jakarta.validation.Valid;
@@ -32,17 +34,20 @@ class InternalReservationController {
         this.service = service;
     }
 
+    @RequiresPermission(Permission.RESERVATION_MANAGE)
     @PostMapping("/hold")
     HoldResponse hold(@PathVariable UUID id, @Valid @RequestBody HoldRequest request) {
         Reservation r = service.holdForCheckout(id, request.userId(), Duration.ofSeconds(request.seconds()));
         return new HoldResponse(r.stock().storeId(), r.stock().productId(), r.qty());
     }
 
+    @RequiresPermission(Permission.RESERVATION_MANAGE)
     @PostMapping("/confirm")
     ConfirmResponse confirm(@PathVariable UUID id) {
         return new ConfirmResponse(service.confirm(id));
     }
 
+    @RequiresPermission(Permission.RESERVATION_MANAGE)
     @PostMapping("/release")
     ReleaseResponse release(@PathVariable UUID id) {
         return new ReleaseResponse(service.release(id));

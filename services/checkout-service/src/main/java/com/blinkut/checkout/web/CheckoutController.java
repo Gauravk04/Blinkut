@@ -6,6 +6,8 @@ import com.blinkut.checkout.domain.Order;
 import com.blinkut.checkout.domain.OrderRepository;
 import com.blinkut.common.web.ApiException;
 import com.blinkut.common.web.ErrorCode;
+import com.blinkut.common.web.Permission;
+import com.blinkut.common.web.RequiresPermission;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.util.Objects;
@@ -35,6 +37,7 @@ class CheckoutController {
         this.orders = orders;
     }
 
+    @RequiresPermission(Permission.CHECKOUT_CREATE)
     @PostMapping("/api/checkout")
     OrderResponse checkout(@Valid @RequestBody CheckoutRequest request,
             @RequestHeader("Idempotency-Key") String key, @AuthenticationPrincipal Jwt user) {
@@ -46,6 +49,7 @@ class CheckoutController {
         return OrderResponse.of(order);
     }
 
+    @RequiresPermission(Permission.ORDER_READ)
     @GetMapping("/api/orders/{id}")
     OrderResponse get(@PathVariable UUID id, @AuthenticationPrincipal Jwt user) {
         return orders.find(id)

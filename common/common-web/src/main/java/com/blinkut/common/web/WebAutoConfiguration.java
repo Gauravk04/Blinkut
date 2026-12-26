@@ -7,6 +7,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @AutoConfiguration(
         afterName = "org.springframework.boot.restclient.autoconfigure.RestClientAutoConfiguration")
@@ -16,6 +18,16 @@ public class WebAutoConfiguration {
     @ConditionalOnBean(RestClient.Builder.class)
     ServiceClients serviceClients(RestClient.Builder builder) {
         return new ServiceClients(builder);
+    }
+
+    @Bean
+    WebMvcConfigurer permissionChecks() {
+        return new WebMvcConfigurer() {
+            @Override
+            public void addInterceptors(InterceptorRegistry registry) {
+                registry.addInterceptor(new PermissionInterceptor());
+            }
+        };
     }
 
     @Bean

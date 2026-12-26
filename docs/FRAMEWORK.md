@@ -14,6 +14,30 @@ Flyway versions `0.x` belong to the framework. Services start at `V1`.
 
 Event types and payloads shared between services live in `contracts/event-contracts`.
 
+## Permissions
+
+[Permission.java](../common/common-web/src/main/java/com/blinkut/common/web/Permission.java) lists every
+permission and the roles that hold it. Each API method names one:
+
+```java
+@RequiresPermission(Permission.CART_RESERVE)
+@PostMapping("/api/cart/reserve")
+```
+
+| Permission | Role | Endpoints |
+|---|---|---|
+| `CATALOG_READ` | USER | `GET /api/stores/:storeId/products` |
+| `CART_RESERVE` | USER | `POST /api/cart/reserve` |
+| `CHECKOUT_CREATE` | USER | `POST /api/checkout` |
+| `ORDER_READ` | USER | `GET /api/orders/:id` (own orders only) |
+| `RESERVATION_MANAGE` | SERVICE | `/internal/reservations/:id/*` |
+| `PAYMENT_MANAGE` | SERVICE | `/internal/payments/*` |
+| `CATALOG_REPLAY` | SERVICE | `POST /internal/catalog/replay` |
+
+`@PublicEndpoint` marks the two that need no token (payment webhook, evaluation setup); their paths are
+also in `blinkut.security.public-paths`. An endpoint with neither annotation is refused with 403, and
+`CodingRules.assertEveryEndpointDeclaresAccess` fails the build.
+
 ## Publish an event
 
 ```java

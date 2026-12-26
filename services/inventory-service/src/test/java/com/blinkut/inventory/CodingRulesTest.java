@@ -8,4 +8,9 @@ class CodingRulesTest {
     void noStringMatching() {
         CodingRules.assertNoStringMatching("com.blinkut");
     }
+
+    @Test
+    void everyEndpointDeclaresAccess() {
+        CodingRules.assertEveryEndpointDeclaresAccess("com.blinkut");
+    }
 }

@@ -1,5 +1,7 @@
 package com.blinkut.inventory.web;
 
+import com.blinkut.common.web.Permission;
+import com.blinkut.common.web.RequiresPermission;
 import com.blinkut.inventory.domain.Reservation;
 import com.blinkut.inventory.domain.ReservationService;
 import com.blinkut.inventory.domain.StockKey;
@@ -31,6 +33,7 @@ class CartController {
         this.service = service;
     }
 
+    @RequiresPermission(Permission.CART_RESERVE)
     @PostMapping("/api/cart/reserve")
     ReserveResponse reserve(@Valid @RequestBody ReserveRequest request, @AuthenticationPrincipal Jwt user) {
         Reservation reservation = service.reserve(

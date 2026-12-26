@@ -1,5 +1,6 @@
 package com.blinkut.inventory.web;
 
+import com.blinkut.common.web.PublicEndpoint;
 import com.blinkut.common.web.TokenService;
 import com.blinkut.inventory.domain.ReservationService;
 import com.blinkut.inventory.domain.StockKey;
@@ -38,6 +39,7 @@ class EvalSetupController {
         this.tokens = tokens;
     }
 
+    @PublicEndpoint
     @PostMapping("/api/eval/setup")
     SetupResponse setup(@Valid @RequestBody SetupRequest request) {
         service.seed(new StockKey(request.storeId(), request.productId()), request.stock());
