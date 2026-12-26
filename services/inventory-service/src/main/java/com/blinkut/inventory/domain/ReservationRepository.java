@@ -42,6 +42,33 @@ public class ReservationRepository {
                 .optional();
     }
 
+    /** Pushes the expiry out while checkout runs. Empty unless the user still holds it. */
+    Optional<Reservation> extend(UUID id, String userId, Duration atLeast) {
+        return jdbc.sql("""
+                        UPDATE reservation
+                           SET expires_at = GREATEST(expires_at, now() + make_interval(secs => :ttl)),
+                               updated_at = now()
+                         WHERE id = :id AND user_id = :user AND status = :held AND expires_at > now()
+                        RETURNING *""")
+                .param("id", id)
+                .param("user", userId)
+                .param("held", ReservationStatus.HELD.name())
+                .param("ttl", atLeast.toMillis() / 1000.0)
+                .query(ReservationRepository::map)
+                .optional();
+    }
+
+    /** Checks the time in the same statement, so a hold that was just extended is left alone. */
+    boolean markExpired(UUID id) {
+        return jdbc.sql("""
+                        UPDATE reservation SET status = :expired, updated_at = now()
+                         WHERE id = :id AND status = :held AND expires_at < now()""")
+                .param("id", id)
+                .param("expired", ReservationStatus.EXPIRED.name())
+                .param("held", ReservationStatus.HELD.name())
+                .update() == 1;
+    }
+
     List<UUID> findExpired(int limit) {
         return jdbc.sql("""
                         SELECT id FROM reservation WHERE status = :status AND expires_at < now()

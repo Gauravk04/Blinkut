@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -81,7 +82,7 @@ class EventPipelineTest {
         }
         await(() -> consumer.handled.size() == 20);
         assertThat(consumer.handled).containsExactlyElementsOf(
-                java.util.stream.IntStream.rangeClosed(1, 20).boxed().toList());
+                IntStream.rangeClosed(1, 20).boxed().toList());
 
         // A redelivery is ignored; a message that always fails, and rubbish, go to the DLQ.
         kafka.send(Topic.ORDER_EVENTS.topicName(), "key", consumer.messages.getFirst());

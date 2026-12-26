@@ -1,7 +1,6 @@
 package com.blinkut.common.events;
 
 import com.blinkut.common.web.CorrelationId;
-import org.slf4j.MDC;
 
 /**
  * Base for every consumer: reads the event and restores its correlation ID for logging.
@@ -22,12 +21,7 @@ public abstract class EventConsumer<E extends Enum<E> & EventType, T> {
     /** Call this from the subclass's @KafkaListener method. */
     public void consume(String message) {
         EventEnvelope<E, T> event = reader.read(message, types, payloadClass);
-        MDC.put(CorrelationId.LOG_KEY, event.correlationId());
-        try {
-            process(event);
-        } finally {
-            MDC.remove(CorrelationId.LOG_KEY);
-        }
+        CorrelationId.runWith(event.correlationId(), () -> process(event));
     }
 
     protected abstract void process(EventEnvelope<E, T> event);

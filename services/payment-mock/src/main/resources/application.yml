@@ -1,0 +1,40 @@
+server:
+  port: 8083
+  shutdown: graceful
+
+spring:
+  application:
+    name: payment-mock
+  threads:
+    virtual:
+      enabled: true
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+
+blinkut:
+  security:
+    jwt-secret: ${JWT_SECRET:}
+  payment-mock:
+    webhook-url: ${WEBHOOK_URL:http://localhost:8082/api/payments/webhook}
+    webhook-secret: ${PAYMENT_WEBHOOK_SECRET:}
+    failure-rate: ${PAYMENT_FAILURE_RATE:0.1}
+    duplicate-rate: ${PAYMENT_DUPLICATE_RATE:0.1}
+    lost-webhook-rate: ${PAYMENT_LOST_RATE:0.02}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+logging:
+  structured:
+    format:
+      console: ecs

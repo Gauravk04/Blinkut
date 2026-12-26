@@ -1,0 +1,16 @@
+# These tests run without a broker or other services.
+blinkut:
+  security:
+    jwt-secret: test-secret-that-is-at-least-32-bytes-long
+  checkout:
+    webhook-secret: whsec_test
+    payment-timeout: 3s
+    retry-delay: 200ms
+    worker-interval: 100ms
+  outbox:
+    relay:
+      enabled: false
+spring:
+  kafka:
+    admin:
+      auto-create: false

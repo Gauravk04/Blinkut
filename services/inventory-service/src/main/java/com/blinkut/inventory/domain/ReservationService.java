@@ -12,11 +12,15 @@ import com.blinkut.common.web.ApiException;
 import com.blinkut.common.web.ErrorCode;
 import com.blinkut.contracts.inventory.InventoryEventType;
 import com.blinkut.contracts.inventory.StockChanged;
+import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 
 /** The only place stock changes. Each method is one database transaction, including its event. */
 @Service
@@ -45,10 +49,39 @@ public class ReservationService {
         return reservation;
     }
 
-    /** True when the reservation is confirmed, including by an earlier call. */
+    /** Keeps the hold alive for at least this long, so it does not expire during payment. */
+    @Transactional
+    public Reservation holdForCheckout(UUID id, String userId, Duration atLeast) {
+        return reservations.extend(id, userId, atLeast).orElseThrow(() -> {
+            boolean owned = reservations.find(id).filter(r -> Objects.equals(r.userId(), userId)).isPresent();
+            return new ApiException(owned ? ErrorCode.INVALID_STATE : ErrorCode.NOT_FOUND);
+        });
+    }
+
+    /**
+     * True when the reservation is confirmed, including by an earlier call. A hold that has already
+     * expired is still confirmed if unheld stock remains; false means the buyer must be refunded.
+     */
     @Transactional
     public boolean confirm(UUID id) {
-        return close(id, CONFIRMED, InventoryEventType.RESERVATION_CONFIRMED, stock::consume);
+        if (close(id, CONFIRMED, InventoryEventType.RESERVATION_CONFIRMED, stock::consume)) {
+            return true;
+        }
+        return confirmExpired(id);
+    }
+
+    private boolean confirmExpired(UUID id) {
+        if (!transitions.move(ReservationTable.RESERVATION, id, EXPIRED, CONFIRMED)) {
+            return false;
+        }
+        Reservation reservation = reservations.find(id).orElseThrow();
+        Optional<StockLevel> level = stock.sell(reservation.stock(), reservation.qty());
+        if (level.isEmpty()) {
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            return false;
+        }
+        publish(InventoryEventType.RESERVATION_CONFIRMED, reservation, level.get());
+        return true;
     }
 
     /** True when the reservation is released, including by an earlier call. */
@@ -59,7 +92,13 @@ public class ReservationService {
 
     @Transactional
     public boolean expire(UUID id) {
-        return close(id, EXPIRED, InventoryEventType.RESERVATION_EXPIRED, stock::giveBack);
+        if (!reservations.markExpired(id)) {
+            return false;
+        }
+        Reservation reservation = reservations.find(id).orElseThrow();
+        publish(InventoryEventType.RESERVATION_EXPIRED, reservation,
+                stock.giveBack(reservation.stock(), reservation.qty()));
+        return true;
     }
 
     public List<UUID> findExpired() {

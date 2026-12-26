@@ -113,9 +113,20 @@ Orchestrated by checkout-service, with its state stored in the database.
 
 ```
 PENDING_PAYMENT -> (payment ok) CONFIRMING -> CONFIRMED
-PENDING_PAYMENT -> (failed / timeout) CANCELLED, reservation released
-CONFIRMING      -> (hold already expired) re-reserve, else REFUNDING -> REFUNDED
+PENDING_PAYMENT -> (failed / timeout) CANCELLING -> CANCELLED: stock released, pending charge voided
+CONFIRMING      -> (hold expired) sell from free stock, else REFUNDING -> REFUNDED
+CANCELLED       -> (payment succeeds late) REFUNDING -> REFUNDED
 ```
+
+Checkout extends the reservation to cover the payment window. If a webhook is lost, the timeout step asks the payment provider before cancelling.
+
+Webhook body (signed with `X-Signature: t=<seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>`):
+
+```json
+{"event_id": "...", "type": "PAYMENT_SUCCEEDED", "order_id": "...", "amount": 10000}
+```
+
+`type` is `PAYMENT_SUCCEEDED` or `PAYMENT_FAILED`; `amount` is in paise and checked when present. Until the catalog holds prices, every unit costs a flat 10000 paise (`blinkut.checkout.unit-price`).
 
 - `Idempotency-Key`: unique per user; stores a request hash and the response. Same key and same body returns the same order; same key with a different body returns 422.
 - One order per reservation (unique constraint), so no double confirm.

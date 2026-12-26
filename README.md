@@ -2,7 +2,7 @@
 
 Zero-oversell inventory for a festival spike. Java 21, Spring Boot 4, PostgreSQL, Redpanda, Redis.
 
-**Status:** work in progress. The shared framework and the inventory service are built; see
+**Status:** work in progress. The shared framework, inventory, checkout and mock payment are built; see
 [TASKS.md](TASKS.md). Design: [PLAN.md](PLAN.md). Framework: [docs/FRAMEWORK.md](docs/FRAMEWORK.md).
 
 ## Run
@@ -24,4 +24,21 @@ curl -X POST localhost:8081/api/eval/setup -H 'Content-Type: application/json' \
 
 curl -X POST localhost:8081/api/cart/reserve -H "Authorization: Bearer <token from above>" \
   -H 'Content-Type: application/json' -d '{"store_id":"s1","product_id":"p1","qty":1}'
+
+curl -X POST localhost:8082/api/checkout -H "Authorization: Bearer <token>" \
+  -H 'Idempotency-Key: my-key-1' -H 'Content-Type: application/json' \
+  -d '{"reservation_id":"<id from reserve>"}'
+
+curl localhost:8082/api/orders/<order id> -H "Authorization: Bearer <token>"
 ```
+
+The mock payment provider answers after a short delay and fails some payments on purpose
+(`PAYMENT_FAILURE_RATE` in `.env`). `make e2e` runs the whole buying flow against the running stack.
+
+| Service | Port | Endpoints |
+|---|---|---|
+| inventory-service | 8081 | `/api/cart/reserve`, `/api/eval/setup` |
+| checkout-service | 8082 | `/api/checkout`, `/api/orders/:id`, `/api/payments/webhook` |
+| payment-mock | internal | used by checkout |
+
+One address for all routes arrives with the gateway (Phase 4).

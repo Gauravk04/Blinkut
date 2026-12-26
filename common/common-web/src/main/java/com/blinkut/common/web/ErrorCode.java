@@ -13,6 +13,7 @@ public enum ErrorCode {
     INVALID_STATE(HttpStatus.CONFLICT, "Not possible in the current state"),
     IDEMPOTENCY_MISMATCH(HttpStatus.UNPROCESSABLE_CONTENT, "Idempotency key was used with a different request"),
     OVERLOADED(HttpStatus.TOO_MANY_REQUESTS, "Too many requests, retry later"),
+    UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "A dependency is unavailable, retry later"),
     INTERNAL(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected error");
 
     private final HttpStatus status;

@@ -16,6 +16,21 @@ public final class CorrelationId {
         return id != null ? id : UUID.randomUUID().toString();
     }
 
+    /** Runs background work under the ID of the request that caused it. */
+    public static void runWith(String id, Runnable work) {
+        String previous = MDC.get(LOG_KEY);
+        MDC.put(LOG_KEY, id);
+        try {
+            work.run();
+        } finally {
+            if (previous == null) {
+                MDC.remove(LOG_KEY);
+            } else {
+                MDC.put(LOG_KEY, previous);
+            }
+        }
+    }
+
     /** Keeps a caller's ID only if it is a UUID, so arbitrary text never reaches the logs. */
     static String accept(String candidate) {
         if (candidate != null) {

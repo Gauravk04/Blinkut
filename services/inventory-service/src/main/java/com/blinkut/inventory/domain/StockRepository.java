@@ -32,6 +32,13 @@ public class StockRepository {
                  WHERE store_id = :store AND product_id = :product""").orElseThrow();
     }
 
+    /** Sells units that are not held, for a payment that arrived after the hold expired. */
+    Optional<StockLevel> sell(StockKey key, int qty) {
+        return change(key, qty, """
+                UPDATE stock SET on_hand = on_hand - :qty, version = version + 1
+                 WHERE store_id = :store AND product_id = :product AND on_hand - reserved >= :qty""");
+    }
+
     /** The held units become available again. */
     StockLevel giveBack(StockKey key, int qty) {
         return change(key, qty, """

@@ -18,3 +18,6 @@ down:
 	docker compose --profile app down
 
 .PHONY: test infra up down
+
+e2e:
+	./scripts/e2e.py

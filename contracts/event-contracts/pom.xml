@@ -9,6 +9,6 @@
   </parent>
   <artifactId>event-contracts</artifactId>
   <dependencies>
-    <dependency><groupId>com.blinkut</groupId><artifactId>common-events</artifactId></dependency>
+    <dependency><groupId>com.blinkut</groupId><artifactId>common-events</artifactId><optional>true</optional></dependency>
   </dependencies>
 </project>

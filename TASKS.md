@@ -20,10 +20,10 @@ A phase is ticked only after its check passes. Design details are in [PLAN.md](P
 - [x] Check: 1,000 concurrent reserves on 100 units give exactly 100 successes
 
 ## Phase 2: Checkout saga (M3)
-- [ ] `POST /api/checkout`, `GET /api/orders/:id`, `POST /api/payments/webhook`
-- [ ] payment-mock: delayed, signed, failing and duplicate webhooks
-- [ ] Timeouts and compensation
-- [ ] Check: success, failure, timeout, duplicate and late webhook tests
+- [x] `POST /api/checkout`, `GET /api/orders/:id`, `POST /api/payments/webhook`
+- [x] payment-mock: delayed, signed, failing and duplicate webhooks
+- [x] Timeouts and compensation
+- [x] Check: success, failure, timeout, duplicate and late webhook tests
 
 ## Phase 3: Events (M4)
 - [ ] catalog-service read model and `GET /api/stores/:storeId/products`

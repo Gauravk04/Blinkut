@@ -5,3 +5,8 @@ target/
 .vscode/
 *.iml
 .DS_Store
+
+CLAUDE.md
+
+scripts/
+*.py

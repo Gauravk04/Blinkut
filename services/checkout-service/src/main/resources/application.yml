@@ -1,0 +1,54 @@
+server:
+  port: 8082
+  shutdown: graceful
+
+spring:
+  application:
+    name: checkout-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/blinkut}
+    username: ${DB_USER:blinkut}
+    password: ${DB_PASSWORD:}
+    hikari:
+      schema: checkout
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+  flyway:
+    default-schema: checkout
+    locations: classpath:db/migration,classpath:db/framework/events,classpath:db/framework/idempotency
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:19092}
+    producer:
+      acks: all
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+
+blinkut:
+  security:
+    jwt-secret: ${JWT_SECRET:}
+    public-paths: /api/payments/webhook
+  checkout:
+    webhook-secret: ${PAYMENT_WEBHOOK_SECRET:}
+    inventory-url: ${INVENTORY_URL:http://localhost:8081}
+    payment-url: ${PAYMENT_URL:http://localhost:8083}
+    payment-timeout: ${PAYMENT_TIMEOUT:60s}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+logging:
+  structured:
+    format:
+      console: ecs

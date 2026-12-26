@@ -4,6 +4,7 @@ import com.blinkut.common.web.ApiException;
 import com.blinkut.common.web.ErrorCode;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Optional;
 import java.util.function.Supplier;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -31,6 +32,14 @@ public class IdempotencyExecutor {
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
+    /**
+     * The response of an earlier request with this key, if there was one. Use it to skip work that
+     * must happen before {@link #execute}, such as remote calls.
+     */
+    public <R> Optional<R> find(String scope, String key, Object request, Class<R> responseType) {
+        return lookup(scope, key).map(stored -> read(stored, hash(request), responseType));
+    }
+
     public <R> R execute(String scope, String key, Object request, Class<R> responseType, Supplier<R> action) {
         byte[] hash = hash(request);
         return transaction.execute(status -> {
@@ -42,7 +51,7 @@ public class IdempotencyExecutor {
                     .param("hash", hash)
                     .update();
             if (claimed == 0) {
-                return replay(scope, key, hash, responseType);
+                return read(lookup(scope, key).orElseThrow(), hash, responseType);
             }
             R response = action.get();
             jdbc.sql("""
@@ -56,14 +65,17 @@ public class IdempotencyExecutor {
         });
     }
 
-    private <R> R replay(String scope, String key, byte[] hash, Class<R> responseType) {
-        Stored stored = jdbc.sql("""
+    private Optional<Stored> lookup(String scope, String key) {
+        return jdbc.sql("""
                         SELECT request_hash, response::text AS response FROM idempotency_key
                          WHERE scope = :scope AND idem_key = :key""")
                 .param("scope", scope)
                 .param("key", key)
                 .query((rs, row) -> new Stored(rs.getBytes("request_hash"), rs.getString("response")))
-                .single();
+                .optional();
+    }
+
+    private <R> R read(Stored stored, byte[] hash, Class<R> responseType) {
         if (!MessageDigest.isEqual(stored.requestHash(), hash)) {
             throw new ApiException(ErrorCode.IDEMPOTENCY_MISMATCH);
         }

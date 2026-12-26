@@ -20,6 +20,8 @@
     <module>common/common-idempotency</module>
     <module>contracts/event-contracts</module>
     <module>services/inventory-service</module>
+    <module>services/checkout-service</module>
+    <module>services/payment-mock</module>
   </modules>
 
   <properties>

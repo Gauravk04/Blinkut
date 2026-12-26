@@ -36,7 +36,7 @@ class ReservationExpiryTest {
         }
 
         assertThat(reservations.find(id).orElseThrow().status()).isEqualTo(ReservationStatus.EXPIRED);
-        assertThat(service.confirm(id)).isFalse();
-        assertThat(service.reserve(key, "u2", 1)).isNotNull();
+        assertThat(service.reserve(key, "u2", 1)).isNotNull(); // the unit is back on sale
+        assertThat(service.confirm(id)).isFalse(); // so the old hold can no longer be confirmed
     }
 }
