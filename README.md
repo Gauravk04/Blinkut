@@ -80,7 +80,9 @@ make ask Q="why did checkout errors spike at 20:03?" AT=2026-01-31T20:03:00+05:3
 It looks at the metrics and logs around that time (`AT` defaults to now), and Gemini explains them,
 calling the tools for more where needed. The response lists every tool result it used. Set
 `LLM_API_KEY` in `.env`; without it you get the evidence only. Log lines are sent to Google when a
-key is set. `OPS_TIME_ZONE` says how to read a time written in the question.
+key is set. `OPS_TIME_ZONE` says how to read a time written in the question. `GEMINI_MODELS` lists
+the models to try in order, so a busy one does not leave the question unanswered; the response says
+which model answered.
 
 The same tools are an MCP server (streamable HTTP) at `localhost:8086/internal/mcp`, with a service
 token: `incident_overview`, `query_metrics`, `search_logs`, `order_timeline`.

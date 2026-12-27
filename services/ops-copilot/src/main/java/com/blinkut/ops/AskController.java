@@ -28,7 +28,8 @@ class AskController {
     /** at is the moment the question is about; without it the most recent minutes are examined. */
     record AskRequest(@NotBlank @Size(max = 500) String question, OffsetDateTime at) {}
 
-    record AskResponse(String answer, String note, Instant from, Instant to, List<Evidence> evidence) {}
+    record AskResponse(
+            String answer, String model, String note, Instant from, Instant to, List<Evidence> evidence) {}
 
     private final OpsTools tools;
     private final GeminiExplainer explainer;
@@ -51,7 +52,8 @@ class AskController {
         var evidence = new ArrayList<Evidence>();
         evidence.add(overview(from, to));
         var explanation = explainer.explain(request.question(), evidence);
-        return new AskResponse(explanation.answer(), explanation.note(), from, to, evidence);
+        return new AskResponse(
+                explanation.answer(), explanation.model(), explanation.note(), from, to, evidence);
     }
 
     private Evidence overview(Instant from, Instant to) {

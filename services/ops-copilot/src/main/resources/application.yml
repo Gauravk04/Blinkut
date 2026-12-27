@@ -30,7 +30,7 @@ blinkut:
     time-zone: ${OPS_TIME_ZONE:UTC}
     gemini:
       api-key: ${GEMINI_API_KEY:}
-      model: ${GEMINI_MODEL:gemini-3.8-flash}
+      models: ${GEMINI_MODELS:gemini-3.5-flash,gemini-3.5-flash-lite}
 
 management:
   endpoints:

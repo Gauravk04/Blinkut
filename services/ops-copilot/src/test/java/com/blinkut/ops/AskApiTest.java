@@ -30,13 +30,15 @@ import tools.jackson.databind.json.JsonMapper;
 /** The real service and SDK, with Prometheus, Loki and Gemini replaced by one stub server. */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
         "blinkut.security.jwt-secret=test-secret-that-is-at-least-32-bytes-long",
-        "blinkut.ops.gemini.api-key=test-key"})
+        "blinkut.ops.gemini.api-key=test-key",
+        "blinkut.ops.gemini.models=busy-model,working-model"})
 class AskApiTest {
     private static final String LOG_LINE = """
             {"@timestamp":"2026-01-31T14:33:00Z","log":{"level":"WARN"},"message":"Order will be retried",\
             "correlation_id":"c-1"}""";
     private static final List<String> MODEL_REQUESTS = new CopyOnWriteArrayList<>();
     private static final AtomicInteger MODEL_STATUS = new AtomicInteger(200);
+    private static final AtomicInteger BUSY_MODEL_CALLS = new AtomicInteger();
     private static final HttpServer STUB = stub();
 
     @LocalServerPort int port;
@@ -62,6 +64,7 @@ class AskApiTest {
     void reset() {
         MODEL_REQUESTS.clear();
         MODEL_STATUS.set(200);
+        BUSY_MODEL_CALLS.set(0);
     }
 
     @Test
@@ -71,6 +74,8 @@ class AskApiTest {
         assertThat(response.statusCode()).isEqualTo(200);
         JsonNode body = json.readTree(response.body());
         assertThat(body.path("answer").asString()).isEqualTo("Payments failed.");
+        assertThat(body.path("model").asString()).isEqualTo("working-model");
+        assertThat(BUSY_MODEL_CALLS).hasValue(1); // one attempt, then the next model
         assertThat(body.path("evidence")).extracting(entry -> entry.path("tool").asString())
                 .containsExactly("incident_overview", "search_logs");
         assertThat(body.path("from").asString()).isEqualTo("2026-01-31T14:28:00Z");
@@ -135,6 +140,10 @@ class AskApiTest {
             server.createContext("/loki", exchange -> reply(exchange, 200,
                     "{\"data\":{\"result\":[{\"stream\":{\"service\":\"checkout-service\"},\"values\":[[\"1\","
                             + new JsonMapper().writeValueAsString(LOG_LINE) + "]]}]}}"));
+            server.createContext("/v1beta/models/busy-model", exchange -> {
+                BUSY_MODEL_CALLS.incrementAndGet();
+                reply(exchange, 503, "{\"error\":{\"code\":503,\"message\":\"busy\"}}");
+            });
             server.createContext("/v1beta", exchange -> {
                 MODEL_REQUESTS.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 String part = MODEL_REQUESTS.size() == 1
