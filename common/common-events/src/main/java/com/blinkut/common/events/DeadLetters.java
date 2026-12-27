@@ -38,6 +38,8 @@ public class DeadLetters {
     public record DeadLetter(int partition, long offset, String key, String failedGroup, String error,
             String body) {}
 
+    private record Message(String key, String body) {}
+
     private final ConsumerFactory<String, String> consumers;
     private final KafkaTemplate<String, String> kafka;
     private final Set<Topic> topics;
@@ -54,15 +56,20 @@ public class DeadLetters {
         return read(topic, limit, (consumer, records) -> records.stream().map(DeadLetters::describe).toList());
     }
 
-    /** Sends the oldest pending messages back to their topic; returns how many. */
+    /**
+     * Sends the oldest pending messages back to their topic; returns how many were sent. Each group
+     * that gave up on a message left its own copy, but sending it once reaches them all, so
+     * identical copies are sent once.
+     */
     public synchronized int replay(Topic topic, int limit) {
         return read(topic, limit, (consumer, records) -> {
-            send(topic, records);
+            var messages = records.stream().map(r -> new Message(r.key(), r.value())).distinct().toList();
+            send(topic, messages);
             var next = new HashMap<TopicPartition, OffsetAndMetadata>();
             records.forEach(r -> next.put(new TopicPartition(r.topic(), r.partition()),
                     new OffsetAndMetadata(r.offset() + 1)));
             consumer.commitSync(next);
-            return records.size();
+            return messages.size();
         });
     }
 
@@ -103,8 +110,8 @@ public class DeadLetters {
         }
     }
 
-    private void send(Topic topic, List<ConsumerRecord<String, String>> records) {
-        var sends = records.stream().map(r -> kafka.send(topic.topicName(), r.key(), r.value())).toList();
+    private void send(Topic topic, List<Message> messages) {
+        var sends = messages.stream().map(m -> kafka.send(topic.topicName(), m.key(), m.body())).toList();
         try {
             for (var send : sends) {
                 send.get(SEND_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);

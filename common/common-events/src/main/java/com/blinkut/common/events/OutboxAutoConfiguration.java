@@ -34,6 +34,7 @@ public class OutboxAutoConfiguration {
     @ConditionalOnBooleanProperty(name = "blinkut.outbox.relay.enabled", matchIfMissing = true)
     OutboxRelay outboxRelay(JdbcClient jdbc, KafkaTemplate<String, String> kafka,
             PlatformTransactionManager transactionManager, EventsProperties properties) {
-        return new OutboxRelay(jdbc, kafka, transactionManager, properties.relayBatchSize());
+        return new OutboxRelay(jdbc, kafka, transactionManager, properties.relayBatchSize(),
+                properties.relayMaxBatches());
     }
 }

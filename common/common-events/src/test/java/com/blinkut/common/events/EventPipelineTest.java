@@ -11,6 +11,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -21,6 +23,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -28,6 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Outbox, relay, broker, idempotent consumer and dead-letter queue, end to end. */
 @SpringBootTest(properties = {
         "blinkut.events.dead-letter-topics=ORDER_EVENTS",
+        "spring.threads.virtual.enabled=true",
         "blinkut.security.jwt-secret=test-secret-that-is-at-least-32-bytes-long"})
 @Import({PostgresTestConfiguration.class, RedpandaTestConfiguration.class})
 class EventPipelineTest {
@@ -79,9 +83,36 @@ class EventPipelineTest {
     @Autowired NoteConsumer consumer;
     @Autowired OutboxMetrics metrics;
     @Autowired DeadLetters deadLetters;
+    @Autowired TaskScheduler scheduler;
 
     @Test
-    void deliversInOrderOnceAndDeadLettersWhatFails() throws InterruptedException {
+    void aBlockedFixedDelayJobDoesNotHoldUpAnother() throws InterruptedException {
+        var release = new CountDownLatch(1);
+        var blocked = new CountDownLatch(1);
+        var other = new CountDownLatch(1);
+        var slow = scheduler.scheduleWithFixedDelay(() -> {
+            blocked.countDown();
+            try {
+                release.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }, Duration.ofMillis(10));
+        assertThat(blocked.await(5, TimeUnit.SECONDS)).isTrue();
+
+        var quick = scheduler.scheduleWithFixedDelay(other::countDown, Duration.ofMillis(10));
+
+        try {
+            assertThat(other.await(5, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            slow.cancel(true);
+            quick.cancel(false);
+            release.countDown();
+        }
+    }
+
+    @Test
+    void deliversInOrderOnceAndDeadLettersWhatFails() throws Exception {
         var transaction = new TransactionTemplate(transactionManager);
         for (int i = 1; i <= 20; i++) {
             var note = new Note(i, false);
@@ -114,6 +145,10 @@ class EventPipelineTest {
         assertThat(deadLetters.pending(Topic.ORDER_EVENTS, 10))
                 .singleElement()
                 .satisfies(letter -> assertThat(letter.body()).isEqualTo("not json"));
+
+        // Two groups giving up on one message leave two copies; replay sends it once.
+        kafka.send(Topic.deadLetterName(Topic.ORDER_EVENTS.topicName()), "key", "not json").get();
+        assertThat(deadLetters.replay(Topic.ORDER_EVENTS, 10)).isEqualTo(1);
     }
 
     @Test

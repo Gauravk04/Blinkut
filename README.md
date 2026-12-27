@@ -2,20 +2,48 @@
 
 Zero-oversell inventory for a festival spike. Java 21, Spring Boot 4, PostgreSQL, Redpanda, Redis.
 
-**Status:** work in progress. The shared framework, gateway, inventory, checkout, mock payment,
-catalog, notifications, spike protection, observability, the ops copilot and dead-letter replay are built; see
+**Status:** everything is built except the public deployment and its load test report; see
 [TASKS.md](TASKS.md). Design: [PLAN.md](PLAN.md). Framework: [docs/FRAMEWORK.md](docs/FRAMEWORK.md).
+API descriptions (OpenAPI): [public](contracts/openapi/public-api.yaml),
+[internal and operator](contracts/openapi/internal-api.yaml).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    client([Shopper]) --> gateway
+    gateway --> inventory
+    gateway --> checkout
+    gateway --> catalog
+    checkout -- confirm, release --> inventory
+    checkout -- charge --> payment[payment mock]
+    payment -- signed webhook --> checkout
+    inventory --> db[(PostgreSQL + outbox)]
+    checkout --> db
+    db -- relay --> broker{{Redpanda}}
+    broker --> catalog
+    broker --> notification[notification worker]
+    catalog --> view[(Redis read model)]
+```
+
+Inventory and checkout own their data and publish events through an outbox. The catalog is built only
+from those events, so it keeps answering when inventory is slow or down.
 
 ## Run
 
 Needs Java 21 and Docker.
 
 ```sh
-cp .env.example .env   # then change the secrets
+cp .env.example .env                  # database and Grafana passwords
+cp config/application-local.example.yml config/application-local.yml   # application secrets
 make test              # builds and runs all tests (starts throwaway containers)
 make up                # starts infrastructure and services
 make down
 ```
+
+Each service has its settings in its own `application.yml`. `config/application-local.yml` adds the
+secrets and local overrides for all of them. The developer commands (`make e2e`, `chaos`, `replay`,
+`dlq`, `ask`) are Java, in the [tools](tools) module.
 
 ## Try it
 
@@ -34,7 +62,13 @@ curl localhost:8080/api/orders/<order id> -H "Authorization: Bearer <token>"
 ```
 
 The mock payment provider answers after a short delay and fails some payments on purpose
-(`PAYMENT_FAILURE_RATE` in `.env`). `make e2e` runs the whole buying flow against the running stack.
+(`blinkut.payment-mock.*` in `config/application-local.yml`). `make e2e` runs the whole buying flow
+against the running stack.
+
+If the store is sold out, a reserve that also sends `"location":{"latitude":..,"longitude":..}` gets
+the nearest store within 25 km that has stock, named in `store_id`. Store locations are set with
+`PUT /internal/stores/:storeId/location`. Store operators can see what needs restocking at
+`GET /internal/stores/:storeId/restock-suggestions` on the catalog.
 
 Clients use the gateway on port 8080. The other ports are bound to localhost for debugging.
 
@@ -51,9 +85,9 @@ Clients use the gateway on port 8080. The other ports are bound to localhost for
 
 | Protection | Default | Setting |
 |---|---|---|
-| Rate limit per user (429 with `Retry-After`) | 10 per second, burst 20 | `RATE_LIMIT_PER_SECOND`, `RATE_LIMIT_BURST` |
-| Waiting room per product (429 with `X-Queue-Position`) | 200 admissions per second | `ADMISSIONS_PER_SECOND` |
-| Concurrent requests per backend | 200 | `MAX_CONCURRENT_PER_BACKEND` |
+| Rate limit per user (429 with `Retry-After`) | 10 per second, burst 20 | `blinkut.gateway.requests-per-second`, `burst` |
+| Waiting room per product (429 with `X-Queue-Position`) | 200 admissions per second | `blinkut.admission.admissions-per-second` |
+| Concurrent requests per backend | 200 | `blinkut.gateway.max-concurrent-per-backend` |
 | Catalog cache | 1s fresh, 5m if Redis fails | `blinkut.catalog.cache.*` |
 
 ## Observability
@@ -79,10 +113,10 @@ make ask Q="why did checkout errors spike at 20:03?" AT=2026-01-31T20:03:00+05:3
 
 It looks at the metrics and logs around that time (`AT` defaults to now), and Gemini explains them,
 calling the tools for more where needed. The response lists every tool result it used. Set
-`LLM_API_KEY` in `.env`; without it you get the evidence only. Log lines are sent to Google when a
-key is set. `OPS_TIME_ZONE` says how to read a time written in the question. `GEMINI_MODELS` lists
-the models to try in order, so a busy one does not leave the question unanswered; the response says
-which model answered.
+`blinkut.ops.gemini.api-key` in `config/application-local.yml`; without it you get the evidence only.
+Log lines are sent to Google when a key is set. `blinkut.ops.time-zone` says how to read a time
+written in the question. `blinkut.ops.gemini.models` lists the models to try in order, so a busy one
+does not leave the question unanswered; the response says which model answered.
 
 The same tools are an MCP server (streamable HTTP) at `localhost:8086/internal/mcp`, with a service
 token: `incident_overview`, `query_metrics`, `search_logs`, `order_timeline`.
@@ -102,6 +136,21 @@ make dlq-replay T=ORDER_EVENTS   # send it to its topic again
 ```
 
 `T` is `ORDER_EVENTS` or `INVENTORY_EVENTS`. A message that fails again returns to the queue.
+
+## Kubernetes
+
+The chart in [deploy/helm/blinkut](deploy/helm/blinkut) runs the services with PostgreSQL, Redis and
+Redpanda, and autoscales the stateless ones. It does not include the observability tools or the ops
+copilot. The service images must be available to the cluster (with k3s on Docker, build them there).
+
+```sh
+kubectl create namespace blinkut
+kubectl -n blinkut create secret generic blinkut-secrets \
+  --from-literal=POSTGRES_PASSWORD=... --from-literal=JWT_SECRET=... \
+  --from-literal=PAYMENT_WEBHOOK_SECRET=...
+helm install blinkut deploy/helm/blinkut -n blinkut \
+  --set services.inventory-service.env.EVAL_MODE=true   # only for an evaluation
+```
 
 ## Events
 

@@ -1,9 +1,25 @@
-# So that "up --wait" returns only once each Java service answers.
+# Application settings and secrets come from config/application-local.yml. .env holds only the
+# passwords that the Postgres and Grafana containers themselves need.
 name: blinkut
 
+# So that "up --wait" returns only once each Java service answers.
 x-app-health: &app-health
   interval: 3s
   retries: 40
+
+# create_host_path: false makes "up" fail when the file is missing, instead of mounting a folder.
+x-app-config: &app-config
+  - type: bind
+    source: ./config/application-local.yml
+    target: /config/application-local.yml
+    read_only: true
+    bind: {create_host_path: false}
+
+x-config-location: &config-location file:/config/application-local.yml
+
+volumes:
+  postgres-data:
+  redpanda-data:
 
 services:
   postgres:
@@ -11,9 +27,13 @@ services:
     environment:
       POSTGRES_DB: blinkut
       POSTGRES_USER: blinkut
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      # No message after ":?": secret scanners read one as a hardcoded password.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
     ports: ["127.0.0.1:5432:5432"]
-    volumes: ["./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U blinkut -d blinkut"]
       interval: 3s
@@ -22,6 +42,7 @@ services:
   redis:
     image: redis:8-alpine
     ports: ["127.0.0.1:6379:6379"]
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
@@ -37,6 +58,8 @@ services:
       - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
       - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
     ports: ["127.0.0.1:19092:19092"]
+    volumes: ["redpanda-data:/var/lib/redpanda/data"]
+    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
       interval: 5s
@@ -45,17 +68,17 @@ services:
   # The only entry point; the service ports below are bound to localhost for debugging.
   gateway:
     profiles: ["app"]
+    restart: unless-stopped
     build:
       context: .
       args: {SERVICE: gateway}
+    volumes: *app-config
     environment:
+      SPRING_CONFIG_ADDITIONAL_LOCATION: *config-location
       REDIS_HOST: redis
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       INVENTORY_URL: http://inventory-service:8081
       CHECKOUT_URL: http://checkout-service:8082
       CATALOG_URL: http://catalog-service:8084
-      RATE_LIMIT_PER_SECOND: ${RATE_LIMIT_PER_SECOND:-10}
-      RATE_LIMIT_BURST: ${RATE_LIMIT_BURST:-20}
       # Keeps metrics off the public port.
       MANAGEMENT_SERVER_PORT: 9080
     ports: ["8080:8080"]
@@ -65,18 +88,18 @@ services:
 
   inventory-service:
     profiles: ["app"]
+    restart: unless-stopped
     build:
       context: .
       args: {SERVICE: inventory-service}
+    volumes: *app-config
     environment:
+      SPRING_CONFIG_ADDITIONAL_LOCATION: *config-location
       DB_URL: jdbc:postgresql://postgres:5432/blinkut
       DB_USER: blinkut
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       KAFKA_BOOTSTRAP: redpanda:9092
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
-      EVAL_MODE: ${EVAL_MODE:-false}
       REDIS_HOST: redis
-      ADMISSIONS_PER_SECOND: ${ADMISSIONS_PER_SECOND:-200}
     ports: ["127.0.0.1:8081:8081"]
     healthcheck: {<<: *app-health, test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health"]}
     depends_on:
@@ -86,17 +109,17 @@ services:
 
   checkout-service:
     profiles: ["app"]
+    restart: unless-stopped
     build:
       context: .
       args: {SERVICE: checkout-service}
+    volumes: *app-config
     environment:
+      SPRING_CONFIG_ADDITIONAL_LOCATION: *config-location
       DB_URL: jdbc:postgresql://postgres:5432/blinkut
       DB_USER: blinkut
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       KAFKA_BOOTSTRAP: redpanda:9092
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
-      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?set PAYMENT_WEBHOOK_SECRET in .env}
-      PAYMENT_TIMEOUT: ${PAYMENT_TIMEOUT:-60s}
       INVENTORY_URL: http://inventory-service:8081
       PAYMENT_URL: http://payment-mock:8083
     ports: ["127.0.0.1:8082:8082"]
@@ -107,41 +130,62 @@ services:
 
   payment-mock:
     profiles: ["app"]
+    restart: unless-stopped
     build:
       context: .
       args: {SERVICE: payment-mock}
+    volumes: *app-config
     environment:
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
-      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?set PAYMENT_WEBHOOK_SECRET in .env}
+      SPRING_CONFIG_ADDITIONAL_LOCATION: *config-location
       WEBHOOK_URL: http://checkout-service:8082/api/payments/webhook
-      PAYMENT_FAILURE_RATE: ${PAYMENT_FAILURE_RATE:-0.1}
-      PAYMENT_DUPLICATE_RATE: ${PAYMENT_DUPLICATE_RATE:-0.1}
-      PAYMENT_LOST_RATE: ${PAYMENT_LOST_RATE:-0.02}
     healthcheck: {<<: *app-health, test: ["CMD", "curl", "-fsS", "http://localhost:8083/actuator/health"]}
 
   catalog-service:
     profiles: ["app"]
+    restart: unless-stopped
     build:
       context: .
       args: {SERVICE: catalog-service}
+    volumes: *app-config
     environment:
+      SPRING_CONFIG_ADDITIONAL_LOCATION: *config-location
       REDIS_HOST: redis
       KAFKA_BOOTSTRAP: redpanda:9092
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
     ports: ["127.0.0.1:8084:8084"]
     healthcheck: {<<: *app-health, test: ["CMD", "curl", "-fsS", "http://localhost:8084/actuator/health"]}
     depends_on:
       redis: {condition: service_healthy}
       redpanda: {condition: service_healthy}
 
+  notification-worker:
+    profiles: ["app"]
+    restart: unless-stopped
+    build:
+      context: .
+      args: {SERVICE: notification-worker}
+    volumes: *app-config
+    environment:
+      SPRING_CONFIG_ADDITIONAL_LOCATION: *config-location
+      DB_URL: jdbc:postgresql://postgres:5432/blinkut
+      DB_USER: blinkut
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      KAFKA_BOOTSTRAP: redpanda:9092
+    ports: ["127.0.0.1:8085:8085"]
+    healthcheck: {<<: *app-health, test: ["CMD", "curl", "-fsS", "http://localhost:8085/actuator/health"]}
+    depends_on:
+      postgres: {condition: service_healthy}
+      redpanda: {condition: service_healthy}
+
   prometheus:
     profiles: ["observe"]
+    restart: unless-stopped
     image: prom/prometheus:v3.17.0
     ports: ["127.0.0.1:9090:9090"]
     volumes: ["./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
 
   loki:
     profiles: ["observe"]
+    restart: unless-stopped
     image: grafana/loki:3.7.11
     command: ["-config.file=/etc/loki/loki.yml"]
     ports: ["127.0.0.1:3100:3100"]
@@ -151,6 +195,7 @@ services:
   # it publishes no port.
   alloy:
     profiles: ["observe"]
+    restart: unless-stopped
     image: grafana/alloy:v1.23.0
     command: ["run", "/etc/alloy/config.alloy"]
     volumes:
@@ -160,6 +205,7 @@ services:
 
   grafana:
     profiles: ["observe"]
+    restart: unless-stopped
     image: grafana/grafana:13.4.1
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-}
@@ -174,33 +220,15 @@ services:
   # Operator tool: bound to localhost and not routed by the gateway.
   ops-copilot:
     profiles: ["observe"]
+    restart: unless-stopped
     build:
       context: .
       args: {SERVICE: ops-copilot}
+    volumes: *app-config
     environment:
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      SPRING_CONFIG_ADDITIONAL_LOCATION: *config-location
       PROMETHEUS_URL: http://prometheus:9090
       LOKI_URL: http://loki:3100
-      OPS_TIME_ZONE: ${OPS_TIME_ZONE:-UTC}
-      GEMINI_API_KEY: ${LLM_API_KEY:-}
-      GEMINI_MODELS: ${GEMINI_MODELS:-gemini-3.5-flash,gemini-3.5-flash-lite}
     ports: ["127.0.0.1:8086:8086"]
     healthcheck: {<<: *app-health, test: ["CMD", "curl", "-fsS", "http://localhost:8086/actuator/health"]}
     depends_on: [prometheus, loki]
-
-  notification-worker:
-    ports: ["127.0.0.1:8085:8085"]
-    healthcheck: {<<: *app-health, test: ["CMD", "curl", "-fsS", "http://localhost:8085/actuator/health"]}
-    profiles: ["app"]
-    build:
-      context: .
-      args: {SERVICE: notification-worker}
-    environment:
-      DB_URL: jdbc:postgresql://postgres:5432/blinkut
-      DB_USER: blinkut
-      DB_PASSWORD: ${POSTGRES_PASSWORD}
-      KAFKA_BOOTSTRAP: redpanda:9092
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
-    depends_on:
-      postgres: {condition: service_healthy}
-      redpanda: {condition: service_healthy}

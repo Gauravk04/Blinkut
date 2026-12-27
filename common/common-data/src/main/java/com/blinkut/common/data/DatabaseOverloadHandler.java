@@ -1,4 +1,4 @@
-package com.blinkut.inventory.web;
+package com.blinkut.common.data;
 
 import com.blinkut.common.web.ErrorCode;
 import com.blinkut.common.web.ErrorCounter;
@@ -8,6 +8,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -24,7 +25,7 @@ class DatabaseOverloadHandler {
         this.errors = errors;
     }
 
-    @ExceptionHandler(CannotCreateTransactionException.class)
+    @ExceptionHandler({CannotCreateTransactionException.class, CannotGetJdbcConnectionException.class})
     ResponseEntity<ErrorResponse> handle() {
         errors.count(ErrorCode.OVERLOADED);
         return ResponseEntity.status(ErrorCode.OVERLOADED.status())

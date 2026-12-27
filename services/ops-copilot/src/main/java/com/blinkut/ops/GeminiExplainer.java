@@ -73,7 +73,7 @@ class GeminiExplainer {
     /** Adds every further tool call the model makes to the evidence. */
     Explanation explain(String question, List<Evidence> evidence) {
         if (client == null) {
-            return Explanation.none("No LLM_API_KEY is configured; the evidence is returned unexplained.");
+            return Explanation.none("No blinkut.ops.gemini.api-key is configured; the evidence is returned unexplained.");
         }
         for (String model : properties.gemini().models()) {
             // Each model starts its own conversation; a failed one leaves no trace in the evidence.

@@ -1,0 +1,673 @@
+openapi: 3.1.0
+info:
+  title: Blinkut public API
+  version: "1.0.0"
+  description: |
+    Everything the gateway (port 8080) forwards. All JSON is snake_case.
+
+    Authentication is a bearer JWT (HS256) with a `roles` claim. The shopper endpoints need the
+    `USER` role. `/api/eval/setup` and `/api/payments/webhook` need no token, although an invalid
+    token sent to them is still refused with 401.
+
+    Every response carries `X-Correlation-Id`. A request may send its own, which is kept only if it
+    is a UUID; otherwise a new one is generated.
+
+    Signed-in callers are rate limited per token subject (429 with `Retry-After`). Each backend also
+    has a concurrency limit (429) and a timeout (503).
+
+    Errors use the `Error` body. Framework errors such as an unsupported method (405) or media type
+    (415) keep their HTTP status and report `VALIDATION_FAILED`. An unrouted path is 404.
+servers:
+  - url: http://localhost:8080
+    description: Gateway
+security:
+  - bearerAuth: [USER]
+tags:
+  - name: cart
+  - name: checkout
+  - name: catalog
+  - name: payments
+  - name: evaluation
+
+paths:
+  /api/cart/reserve:
+    post:
+      tags: [cart]
+      operationId: reserveStock
+      summary: Hold stock for the signed-in user
+      description: |
+        Requires permission `CART_RESERVE` (role `USER`).
+
+        When `location` is given and the requested store is sold out, the nearest stores with enough
+        stock are tried in turn (by default at most 3, within 25 km). `store_id` in the response says
+        which store holds the reservation. If none can serve it, the original 409 is returned.
+
+        During a rush a waiting room answers 429 with `Retry-After` and `X-Queue-Position`. Repeating
+        the request keeps the caller's place while the ticket is valid (60 s by default).
+
+        This endpoint takes no `Idempotency-Key`: each successful call creates a new reservation.
+        A reservation expires at `expires_at` (5 minutes by default).
+      x-required-permission: CART_RESERVE
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReserveRequest"
+      responses:
+        "200":
+          description: Stock reserved
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReserveResponse"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: "`NOT_FOUND`. The requested store does not stock this product."
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "`SOLD_OUT`. Not enough stock, here or at any nearby store that was tried."
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: |
+            `OVERLOADED`. From the rate limit, the backend concurrency limit, a busy database, or the
+            waiting room. Only the waiting room sends `X-Queue-Position`.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+            X-Queue-Position:
+              description: Place in the waiting room, 1 or more
+              schema:
+                type: integer
+                format: int64
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/Internal"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /api/checkout:
+    post:
+      tags: [checkout]
+      operationId: checkout
+      summary: Create the order for a reservation and start payment
+      description: |
+        Requires permission `CHECKOUT_CREATE` (role `USER`).
+
+        Repeating a request with the same `Idempotency-Key` and body returns the same order, with its
+        current status. Keys are scoped to the user. A new key for a reservation that already has an
+        order returns that order.
+
+        Payment happens asynchronously; follow the order with `GET /api/orders/{id}`.
+      x-required-permission: CHECKOUT_CREATE
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Must not be blank
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckoutRequest"
+      responses:
+        "200":
+          description: The order, new or existing
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: "`NOT_FOUND`. No such reservation for this user."
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "`INVALID_STATE`. The reservation can no longer be held, for example it expired."
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/IdempotencyMismatch"
+        "429":
+          $ref: "#/components/responses/Overloaded"
+        "500":
+          $ref: "#/components/responses/Internal"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /api/orders/{id}:
+    get:
+      tags: [checkout]
+      operationId: getOrder
+      summary: Read one of the caller's orders
+      description: |
+        Requires permission `ORDER_READ` (role `USER`). Another user's order is reported as 404.
+      x-required-permission: ORDER_READ
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The order
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/Overloaded"
+        "500":
+          $ref: "#/components/responses/Internal"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /api/stores/{storeId}/products:
+    get:
+      tags: [catalog]
+      operationId: listStoreProducts
+      summary: Available stock of a store's products
+      description: |
+        Requires permission `CATALOG_READ` (role `USER`). Read from an eventually consistent, briefly
+        cached copy of the stock. An unknown store gives an empty list. Products are ordered by ID.
+      x-required-permission: CATALOG_READ
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: storeId
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        "200":
+          description: The store's products
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StoreProducts"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/Overloaded"
+        "500":
+          $ref: "#/components/responses/Internal"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /api/payments/webhook:
+    post:
+      tags: [payments]
+      operationId: receivePaymentWebhook
+      summary: Payment result sent by the payment provider
+      description: |
+        No token: the signature over the raw body is the authentication.
+
+        `X-Signature` is `t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>`. The
+        timestamp may differ from the server clock by at most 5 minutes by default.
+
+        Deliveries are deduplicated by `event_id`, so repeats are safe. A late success for a cancelled
+        order starts a refund.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: X-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+            pattern: "^t=[0-9]+,v1=[0-9a-fA-F]+$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentWebhook"
+      responses:
+        "200":
+          description: Accepted, with the order's current status
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookAccepted"
+        "400":
+          description: |
+            `VALIDATION_FAILED`. Unreadable body, a missing `event_id`, `type` or `order_id`, or an
+            `amount` that differs from the order's.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "`UNAUTHENTICATED`. The signature is missing, malformed, stale or wrong."
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/IdempotencyMismatch"
+        "429":
+          $ref: "#/components/responses/Overloaded"
+        "500":
+          $ref: "#/components/responses/Internal"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+  /api/eval/setup:
+    post:
+      tags: [evaluation]
+      operationId: setUpEvaluation
+      summary: Seed stock and issue test user tokens
+      description: |
+        Test hook, present only when `EVAL_MODE=true`; otherwise 404. No token needed.
+        Replaces the stock of the product in the store and deletes its existing reservations.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EvalSetupRequest"
+      responses:
+        "200":
+          description: Stock seeded and users created
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvalSetupResponse"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/Overloaded"
+        "500":
+          $ref: "#/components/responses/Internal"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Kept only if it is a UUID
+      schema:
+        type: string
+        format: uuid
+
+  headers:
+    CorrelationId:
+      description: ID that ties together the logs and events of this request
+      schema:
+        type: string
+        format: uuid
+    RetryAfter:
+      description: Seconds to wait before retrying
+      schema:
+        type: integer
+        minimum: 1
+
+  responses:
+    ValidationFailed:
+      description: "`VALIDATION_FAILED`. The request is not valid."
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthenticated:
+      description: "`UNAUTHENTICATED`. The token is missing, invalid or expired."
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: "`FORBIDDEN`. The token's role does not hold the permission."
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: "`NOT_FOUND`."
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    IdempotencyMismatch:
+      description: "`IDEMPOTENCY_MISMATCH`. The key or event ID was already used with a different body."
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Overloaded:
+      description: "`OVERLOADED`. Rate limit or concurrency limit reached."
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Internal:
+      description: "`INTERNAL`. Unexpected error."
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unavailable:
+      description: "`UNAVAILABLE`. A backend or dependency did not answer."
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message, correlation_id]
+      properties:
+        code:
+          type: string
+          enum:
+            - VALIDATION_FAILED
+            - UNAUTHENTICATED
+            - FORBIDDEN
+            - NOT_FOUND
+            - SOLD_OUT
+            - INVALID_STATE
+            - IDEMPOTENCY_MISMATCH
+            - OVERLOADED
+            - UNAVAILABLE
+            - INTERNAL
+        message:
+          type: string
+          description: For people; clients should rely on code
+        correlation_id:
+          type: string
+          format: uuid
+    Location:
+      type: object
+      required: [latitude, longitude]
+      properties:
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+    ReserveRequest:
+      type: object
+      required: [store_id, product_id, qty]
+      properties:
+        store_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Must not be blank
+        product_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Must not be blank
+        qty:
+          type: integer
+          minimum: 1
+          maximum: 100
+        location:
+          description: Optional. Enables the nearest-store fallback.
+          oneOf:
+            - $ref: "#/components/schemas/Location"
+            - type: "null"
+    ReserveResponse:
+      type: object
+      required: [reservation_id, expires_at, store_id]
+      properties:
+        reservation_id:
+          type: string
+          format: uuid
+        expires_at:
+          type: string
+          format: date-time
+        store_id:
+          type: string
+          description: The store holding the stock, which may differ from the one requested
+    CheckoutRequest:
+      type: object
+      required: [reservation_id]
+      properties:
+        reservation_id:
+          type: string
+          format: uuid
+    OrderStatus:
+      type: string
+      enum:
+        - PENDING_PAYMENT
+        - CONFIRMING
+        - CONFIRMED
+        - CANCELLING
+        - CANCELLED
+        - REFUNDING
+        - REFUNDED
+    Order:
+      type: object
+      required: [id, status, reservation_id, store_id, product_id, qty, amount]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+        reservation_id:
+          type: string
+          format: uuid
+        store_id:
+          type: string
+        product_id:
+          type: string
+        qty:
+          type: integer
+        amount:
+          type: integer
+          format: int64
+          description: Total in paise
+    PaymentWebhook:
+      type: object
+      required: [event_id, type, order_id]
+      properties:
+        event_id:
+          type: string
+        type:
+          type: string
+          enum: [PAYMENT_SUCCEEDED, PAYMENT_FAILED]
+        order_id:
+          type: string
+          format: uuid
+        amount:
+          type: [integer, "null"]
+          format: int64
+          description: In paise. Checked against the order when present.
+    WebhookAccepted:
+      type: object
+      required: [order_id, status]
+      properties:
+        order_id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+    StoreProducts:
+      type: object
+      required: [store_id, products]
+      properties:
+        store_id:
+          type: string
+        products:
+          type: array
+          items:
+            type: object
+            required: [product_id, available]
+            properties:
+              product_id:
+                type: string
+              available:
+                type: integer
+    EvalSetupRequest:
+      type: object
+      required: [store_id, product_id, stock, users]
+      properties:
+        store_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+        product_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+        stock:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+        users:
+          type: integer
+          minimum: 0
+          maximum: 10000
+    EvalSetupResponse:
+      type: object
+      required: [users]
+      properties:
+        users:
+          type: array
+          items:
+            type: object
+            required: [id, token]
+            properties:
+              id:
+                type: string
+              token:
+                type: string
+                description: JWT with role USER

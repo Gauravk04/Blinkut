@@ -1,9 +1,11 @@
 package com.blinkut.checkout;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.blinkut.checkout.client.InventoryClient;
 import com.blinkut.checkout.client.PaymentProvider;
+import com.blinkut.checkout.domain.CheckoutProperties;
 import com.blinkut.common.test.Concurrently;
 import com.blinkut.common.test.PostgresTestConfiguration;
 import com.blinkut.common.web.ApiException;
@@ -20,14 +22,21 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.SQLTransientConnectionException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,6 +60,9 @@ class CheckoutFlowTest {
         final Set<UUID> released = ConcurrentHashMap.newKeySet();
         final AtomicBoolean soldOutOnConfirm = new AtomicBoolean();
         final AtomicBoolean down = new AtomicBoolean();
+        final AtomicBoolean slowOnConfirm = new AtomicBoolean();
+        final AtomicInteger confirming = new AtomicInteger();
+        final AtomicInteger mostConfirmingAtOnce = new AtomicInteger();
 
         @Override
         public Hold hold(UUID id, String userId, Duration atLeast) {
@@ -65,6 +77,11 @@ class CheckoutFlowTest {
             if (soldOutOnConfirm.get()) {
                 return false;
             }
+            if (slowOnConfirm.get()) {
+                mostConfirmingAtOnce.accumulateAndGet(confirming.incrementAndGet(), Math::max);
+                LockSupport.parkNanos(Duration.ofMillis(200).toNanos());
+                confirming.decrementAndGet();
+            }
             confirmed.add(id);
             return true;
         }
@@ -78,9 +95,18 @@ class CheckoutFlowTest {
     static class FakePayments implements PaymentProvider {
         final Map<UUID, PaymentState> states = new ConcurrentHashMap<>();
 
+        final AtomicBoolean unreachable = new AtomicBoolean();
+        final AtomicBoolean chargeResponseLost = new AtomicBoolean();
+
         @Override
         public void charge(UUID orderId, long amount) {
+            if (unreachable.get()) {
+                throw new ApiException(ErrorCode.UNAVAILABLE);
+            }
             states.putIfAbsent(orderId, PaymentState.PENDING);
+            if (chargeResponseLost.get()) {
+                throw new ApiException(ErrorCode.UNAVAILABLE);
+            }
         }
 
         @Override
@@ -116,6 +142,8 @@ class CheckoutFlowTest {
     @Autowired FakePayments payments;
     @Autowired JdbcClient jdbc;
     @Autowired MeterRegistry meters;
+    @Autowired DataSource dataSource;
+    @Autowired CheckoutProperties properties;
 
     private final HttpClient http = HttpClient.newHttpClient();
     private final HmacSigner signer = new HmacSigner("whsec_test", Duration.ofMinutes(5), Clock.systemUTC());
@@ -125,7 +153,10 @@ class CheckoutFlowTest {
     void reset() {
         inventory.soldOutOnConfirm.set(false);
         inventory.down.set(false);
-        user = tokens.issue("u-" + UUID.randomUUID());
+        inventory.slowOnConfirm.set(false);
+        payments.unreachable.set(false);
+        payments.chargeResponseLost.set(false);
+        user =tokens.issue("u-" + UUID.randomUUID());
     }
 
     @Test
@@ -173,6 +204,80 @@ class CheckoutFlowTest {
         payments.states.put(order, PaymentState.SUCCEEDED);
 
         await(order, OrderStatus.CONFIRMED);
+    }
+
+    @Test
+    void paymentWhoseChargeResponseWasLostIsFoundAtTheDeadline() throws Exception {
+        payments.chargeResponseLost.set(true);
+        UUID order = checkout(UUID.randomUUID());
+        awaitCharge(order);
+        payments.states.put(order, PaymentState.SUCCEEDED);
+
+        await(order, OrderStatus.CONFIRMED);
+    }
+
+    @Test
+    void pendingChargeWhoseResponseWasLostIsVoided() throws Exception {
+        payments.chargeResponseLost.set(true);
+        UUID order = checkout(UUID.randomUUID());
+        awaitCharge(order);
+
+        await(order, OrderStatus.CANCELLED);
+        assertThat(payments.state(order)).isEqualTo(PaymentState.REFUNDED);
+    }
+
+    @Test
+    void cancellationVoidsEvenWhenNoChargeWasRecorded() throws Exception {
+        payments.unreachable.set(true);
+        UUID order = checkout(UUID.randomUUID());
+
+        await(order, OrderStatus.CANCELLED);
+        assertThat(payments.state(order)).isEqualTo(PaymentState.REFUNDED);
+    }
+
+    @Test
+    void sagaWorksOnNoMoreOrdersAtOnceThanItsLimit() throws Exception {
+        inventory.slowOnConfirm.set(true);
+        var orders = Concurrently.run(30, i -> () -> checkout(UUID.randomUUID()));
+
+        Concurrently.run(orders.size(), i -> () -> succeed(orders.get(i)));
+
+        for (UUID order : orders) {
+            await(order, OrderStatus.CONFIRMED);
+        }
+        assertThat(inventory.mostConfirmingAtOnce.get()).isBetween(2, properties.concurrency());
+    }
+
+    @Test
+    void exhaustedDatabasePoolAsksTheClientToRetry() throws Exception {
+        UUID order = checkout(UUID.randomUUID());
+        byte[] body = body("evt-busy" + order, order, PaymentOutcome.PAYMENT_SUCCEEDED);
+        var held = new ArrayList<Connection>();
+        try {
+            assertThatThrownBy(() -> {
+                while (true) {
+                    held.add(dataSource.getConnection());
+                }
+            }).isInstanceOf(SQLTransientConnectionException.class);
+
+            // Without a transaction, then with one.
+            assertThat(List.of(get(order), send(body, signer.sign(body, Instant.now())))).allSatisfy(response -> {
+                assertThat(response.statusCode()).isEqualTo(429);
+                assertThat(response.headers().firstValue("Retry-After")).isPresent();
+            });
+        } finally {
+            for (Connection connection : held) {
+                connection.close();
+            }
+        }
+    }
+
+    private int succeed(UUID order) {
+        try {
+            return webhook(order, PaymentOutcome.PAYMENT_SUCCEEDED).statusCode();
+        } catch (IOException | InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test

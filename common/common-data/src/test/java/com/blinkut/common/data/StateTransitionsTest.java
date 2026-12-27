@@ -12,7 +12,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-@SpringBootTest
+@SpringBootTest(properties = "blinkut.security.jwt-secret=test-secret-that-is-at-least-32-bytes-long")
 @Import(PostgresTestConfiguration.class)
 class StateTransitionsTest {
     @SpringBootApplication

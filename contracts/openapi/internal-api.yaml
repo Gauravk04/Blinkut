@@ -1,0 +1,839 @@
+openapi: 3.1.0
+info:
+  title: Blinkut internal and operator API
+  version: "1.0.0"
+  description: |
+    Service-to-service and operator endpoints. The gateway does not route any of them; call the
+    owning service directly. All JSON is snake_case.
+
+    Every endpoint needs a bearer JWT (HS256) whose `roles` claim holds `SERVICE`.
+
+    A token without that role gets 403. On `/internal/**` the security filter refuses it first, so
+    that 403 has no `Error` body. On `/api/ops/ask` it is `FORBIDDEN` with the usual body.
+
+    Every response carries `X-Correlation-Id`. A request may send its own, which is kept only if it
+    is a UUID. Framework errors such as an unsupported method (405) or media type (415) keep their
+    HTTP status and report `VALIDATION_FAILED`.
+
+    Not described here: ops-copilot also serves the Model Context Protocol at `/internal/mcp`
+    (port 8086, service token), which is a JSON-RPC protocol and not a REST API.
+security:
+  - bearerAuth: [SERVICE]
+tags:
+  - name: reservations
+    description: inventory-service, used by the checkout saga
+  - name: stores
+  - name: catalog
+  - name: dead-letters
+  - name: payments
+    description: payment-mock
+  - name: ops
+    description: ops-copilot
+
+paths:
+  /internal/reservations/{id}/hold:
+    servers:
+      - url: http://localhost:8081
+        description: inventory-service
+    post:
+      tags: [reservations]
+      operationId: holdReservation
+      summary: Keep a user's reservation alive during checkout
+      description: |
+        Requires permission `RESERVATION_MANAGE`. Safe to repeat.
+      x-required-permission: RESERVATION_MANAGE
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/ReservationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HoldRequest"
+      responses:
+        "200":
+          description: The held reservation
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HoldResponse"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/ForbiddenNoBody"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`INVALID_STATE`. The user's reservation can no longer be held."
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/DatabaseBusy"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /internal/reservations/{id}/confirm:
+    servers:
+      - url: http://localhost:8081
+        description: inventory-service
+    post:
+      tags: [reservations]
+      operationId: confirmReservation
+      summary: Turn a reservation into a sale
+      description: |
+        Requires permission `RESERVATION_MANAGE`. Safe to repeat. An expired hold is still confirmed
+        if unheld stock remains. `confirmed: false` means the buyer must be refunded.
+      x-required-permission: RESERVATION_MANAGE
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/ReservationId"
+      responses:
+        "200":
+          description: Whether the reservation is confirmed
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [confirmed]
+                properties:
+                  confirmed:
+                    type: boolean
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/ForbiddenNoBody"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/DatabaseBusy"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /internal/reservations/{id}/release:
+    servers:
+      - url: http://localhost:8081
+        description: inventory-service
+    post:
+      tags: [reservations]
+      operationId: releaseReservation
+      summary: Return a reservation's stock
+      description: |
+        Requires permission `RESERVATION_MANAGE`. Safe to repeat. `released: false` means the
+        reservation had already ended another way.
+      x-required-permission: RESERVATION_MANAGE
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/ReservationId"
+      responses:
+        "200":
+          description: Whether the reservation is released
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [released]
+                properties:
+                  released:
+                    type: boolean
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/ForbiddenNoBody"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/DatabaseBusy"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /internal/stores/{storeId}/location:
+    servers:
+      - url: http://localhost:8081
+        description: inventory-service
+    put:
+      tags: [stores]
+      operationId: setStoreLocation
+      summary: Set where a store is
+      description: |
+        Requires permission `STORE_MANAGE`. Creates or replaces the location used by the
+        nearest-store fallback of `POST /api/cart/reserve`.
+      x-required-permission: STORE_MANAGE
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/StoreId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Location"
+      responses:
+        "204":
+          description: Location saved
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/ForbiddenNoBody"
+        "429":
+          $ref: "#/components/responses/DatabaseBusy"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /internal/stores/{storeId}/restock-suggestions:
+    servers:
+      - url: http://localhost:8084
+        description: catalog-service
+    get:
+      tags: [stores]
+      operationId: getRestockSuggestions
+      summary: Products selling fast enough to need restocking
+      description: |
+        Requires permission `RESTOCK_READ`. Lists only products whose stock will not last for the
+        cover period (60 minutes by default) at the sales rate of the window (15 minutes by default),
+        soonest to run out first. An unknown store gives an empty list.
+      x-required-permission: RESTOCK_READ
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/StoreId"
+      responses:
+        "200":
+          description: Suggestions
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestockSuggestions"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/ForbiddenNoBody"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /internal/catalog/replay:
+    servers:
+      - url: http://localhost:8084
+        description: catalog-service
+    post:
+      tags: [catalog]
+      operationId: replayCatalog
+      summary: Rebuild the catalog by rereading inventory events
+      description: |
+        Requires permission `CATALOG_REPLAY`. Rewinds the partitions assigned to the instance that
+        receives the call to the start.
+      x-required-permission: CATALOG_REPLAY
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+      responses:
+        "200":
+          description: Replay started
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [partitions]
+                properties:
+                  partitions:
+                    type: integer
+                    description: Number of partitions rewound
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/ForbiddenNoBody"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /internal/dead-letters:
+    servers:
+      - url: http://localhost:8084
+        description: catalog-service, manages INVENTORY_EVENTS
+      - url: http://localhost:8085
+        description: notification-worker, manages ORDER_EVENTS
+    get:
+      tags: [dead-letters]
+      operationId: listDeadLetters
+      summary: Oldest dead letters not yet replayed
+      description: |
+        Requires permission `DEAD_LETTER_MANAGE`. Listing does not consume messages.
+      x-required-permission: DEAD_LETTER_MANAGE
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/Topic"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Pending messages
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages]
+                properties:
+                  messages:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DeadLetter"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/ForbiddenNoBody"
+        "404":
+          $ref: "#/components/responses/TopicNotManaged"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /internal/dead-letters/replay:
+    servers:
+      - url: http://localhost:8084
+        description: catalog-service, manages INVENTORY_EVENTS
+      - url: http://localhost:8085
+        description: notification-worker, manages ORDER_EVENTS
+    post:
+      tags: [dead-letters]
+      operationId: replayDeadLetters
+      summary: Send the oldest pending dead letters back to their topic
+      description: |
+        Requires permission `DEAD_LETTER_MANAGE`. Delivery is at least once. A message that fails
+        again returns to the dead-letter queue.
+      x-required-permission: DEAD_LETTER_MANAGE
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/Topic"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Messages sent
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [replayed]
+                properties:
+                  replayed:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/ForbiddenNoBody"
+        "404":
+          $ref: "#/components/responses/TopicNotManaged"
+        "500":
+          $ref: "#/components/responses/Internal"
+        "503":
+          description: "`UNAVAILABLE`. The messages could not be sent to the broker. No `Retry-After`."
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /internal/payments:
+    servers:
+      - url: http://payment-mock:8083
+        description: payment-mock (not published to the host by Compose)
+    post:
+      tags: [payments]
+      operationId: chargeOrder
+      summary: Charge an order
+      description: |
+        Requires permission `PAYMENT_MANAGE`. The order ID is the idempotency key. The result
+        arrives later at the webhook, and may be repeated or lost.
+      x-required-permission: PAYMENT_MANAGE
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChargeRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/PaymentState"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/ForbiddenNoBody"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /internal/payments/{orderId}:
+    servers:
+      - url: http://payment-mock:8083
+        description: payment-mock (not published to the host by Compose)
+    get:
+      tags: [payments]
+      operationId: getPaymentState
+      summary: Payment state of an order
+      description: |
+        Requires permission `PAYMENT_MANAGE`. An order never charged is `UNKNOWN`, not 404.
+      x-required-permission: PAYMENT_MANAGE
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/OrderId"
+      responses:
+        "200":
+          $ref: "#/components/responses/PaymentState"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/ForbiddenNoBody"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /internal/payments/{orderId}/refund:
+    servers:
+      - url: http://payment-mock:8083
+        description: payment-mock (not published to the host by Compose)
+    post:
+      tags: [payments]
+      operationId: refundOrder
+      summary: Refund an order, or void a pending charge
+      description: |
+        Requires permission `PAYMENT_MANAGE`. Safe to repeat.
+      x-required-permission: PAYMENT_MANAGE
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/OrderId"
+      responses:
+        "200":
+          $ref: "#/components/responses/PaymentState"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/ForbiddenNoBody"
+        "500":
+          $ref: "#/components/responses/Internal"
+
+  /api/ops/ask:
+    servers:
+      - url: http://localhost:8086
+        description: ops-copilot
+    post:
+      tags: [ops]
+      operationId: askOps
+      summary: Ask about an incident
+      description: |
+        Requires permission `OPS_ASK`. Collects an overview from metrics and logs, then asks the LLM
+        to explain it. The overview covers 5 minutes on each side of `at` by default, or the last 10
+        minutes without `at`. Without an API key, or when no model can be reached, the evidence is
+        returned with a null `answer` and a `note`.
+      x-required-permission: OPS_ASK
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AskRequest"
+      responses:
+        "200":
+          description: The answer and the evidence behind it
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AskResponse"
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          description: "`FORBIDDEN`. The token does not have the `SERVICE` role."
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/Internal"
+        "503":
+          description: "`UNAVAILABLE`. Metrics or logs could not be read."
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Kept only if it is a UUID
+      schema:
+        type: string
+        format: uuid
+    ReservationId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    StoreId:
+      name: storeId
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 64
+    Topic:
+      name: topic
+      in: query
+      required: true
+      description: Enum name, not the Kafka topic name
+      schema:
+        type: string
+        enum: [INVENTORY_EVENTS, ORDER_EVENTS, PAYMENT_EVENTS]
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+        default: 100
+
+  headers:
+    CorrelationId:
+      description: ID that ties together the logs and events of this request
+      schema:
+        type: string
+        format: uuid
+    RetryAfter:
+      description: Seconds to wait before retrying
+      schema:
+        type: integer
+        minimum: 1
+
+  responses:
+    PaymentState:
+      description: The payment's state
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/PaymentStateBody"
+    ValidationFailed:
+      description: "`VALIDATION_FAILED`. The request is not valid."
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthenticated:
+      description: "`UNAUTHENTICATED`. The token is missing, invalid or expired."
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ForbiddenNoBody:
+      description: The token does not have the `SERVICE` role. The response has no body.
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+    NotFound:
+      description: "`NOT_FOUND`."
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TopicNotManaged:
+      description: "`NOT_FOUND`. This service does not manage that topic's dead letters."
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    DatabaseBusy:
+      description: "`OVERLOADED`. No database connection became free in time."
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Internal:
+      description: "`INTERNAL`. Unexpected error."
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message, correlation_id]
+      properties:
+        code:
+          type: string
+          enum:
+            - VALIDATION_FAILED
+            - UNAUTHENTICATED
+            - FORBIDDEN
+            - NOT_FOUND
+            - SOLD_OUT
+            - INVALID_STATE
+            - IDEMPOTENCY_MISMATCH
+            - OVERLOADED
+            - UNAVAILABLE
+            - INTERNAL
+        message:
+          type: string
+          description: For people; clients should rely on code
+        correlation_id:
+          type: string
+          format: uuid
+    HoldRequest:
+      type: object
+      required: [user_id, seconds]
+      properties:
+        user_id:
+          type: string
+          minLength: 1
+          description: Must not be blank
+        seconds:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 3600
+          description: Keep the hold alive for at least this long
+    HoldResponse:
+      type: object
+      required: [store_id, product_id, qty]
+      properties:
+        store_id:
+          type: string
+        product_id:
+          type: string
+        qty:
+          type: integer
+    Location:
+      type: object
+      required: [latitude, longitude]
+      properties:
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+    RestockSuggestions:
+      type: object
+      required: [store_id, window_minutes, cover_minutes, products]
+      properties:
+        store_id:
+          type: string
+        window_minutes:
+          type: integer
+          format: int64
+        cover_minutes:
+          type: integer
+          format: int64
+        products:
+          type: array
+          items:
+            type: object
+            required:
+              - product_id
+              - available
+              - sold_in_window
+              - sold_per_minute
+              - minutes_until_stock_out
+              - suggested_quantity
+            properties:
+              product_id:
+                type: string
+              available:
+                type: integer
+              sold_in_window:
+                type: integer
+                format: int64
+              sold_per_minute:
+                type: number
+                format: double
+              minutes_until_stock_out:
+                type: number
+                format: double
+              suggested_quantity:
+                type: integer
+                format: int64
+    DeadLetter:
+      type: object
+      required: [partition, offset, key, failed_group, error, body]
+      properties:
+        partition:
+          type: integer
+        offset:
+          type: integer
+          format: int64
+        key:
+          type: [string, "null"]
+        failed_group:
+          type: [string, "null"]
+          description: Consumer group that gave up
+        error:
+          type: [string, "null"]
+          description: Exception class name only
+        body:
+          type: [string, "null"]
+          description: The original message
+    ChargeRequest:
+      type: object
+      required: [order_id, amount]
+      properties:
+        order_id:
+          type: string
+          format: uuid
+        amount:
+          type: integer
+          format: int64
+          minimum: 1
+          description: In paise
+    PaymentStateBody:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [PENDING, SUCCEEDED, FAILED, REFUNDED, UNKNOWN]
+    AskRequest:
+      type: object
+      required: [question]
+      properties:
+        question:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Must not be blank
+        at:
+          type: [string, "null"]
+          format: date-time
+          description: The moment the question is about, with offset
+    AskResponse:
+      type: object
+      required: [answer, model, note, from, to, evidence]
+      properties:
+        answer:
+          type: [string, "null"]
+        model:
+          type: [string, "null"]
+        note:
+          type: [string, "null"]
+          description: Why there is no answer
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        evidence:
+          type: array
+          items:
+            type: object
+            required: [tool, arguments, result]
+            properties:
+              tool:
+                type: string
+              arguments:
+                description: Arguments the tool was called with
+              result:
+                description: Tool output; its shape depends on the tool

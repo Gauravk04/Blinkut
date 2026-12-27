@@ -15,6 +15,7 @@ spring:
     hikari:
       schema: checkout
       maximum-pool-size: ${DB_POOL_SIZE:20}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:2000}
   flyway:
     default-schema: checkout
     locations: classpath:db/migration,classpath:db/framework/events,classpath:db/framework/idempotency

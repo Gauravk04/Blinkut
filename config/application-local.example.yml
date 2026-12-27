@@ -1,0 +1,28 @@
+# Copy to config/application-local.yml (never committed) and change the secrets.
+# Every service reads it, on top of its own application.yml.
+blinkut:
+  security:
+    # At least 32 characters.
+    jwt-secret: change-me-to-a-long-random-value-of-32-chars
+  eval:
+    # Enables POST /api/eval/setup, which the automated evaluation uses.
+    enabled: true
+  # Signs payment webhooks. The evaluation deployment uses the value given in the brief.
+  checkout:
+    webhook-secret: &webhook-secret change-me
+  payment-mock:
+    webhook-secret: *webhook-secret
+    # How long the mock takes to answer. Make it longer if you send webhooks yourself, or the mock's
+    # answer arrives first.
+    min-delay: 200ms
+    max-delay: 2s
+    # Share of payments, from 0 to 1.
+    failure-rate: 0.1
+    duplicate-rate: 0.1
+    lost-webhook-rate: 0.02
+  ops:
+    # How to read a time written in a question, such as "20:03".
+    time-zone: UTC
+    gemini:
+      # Without a key, the ops copilot returns the evidence only.
+      api-key: ""

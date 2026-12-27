@@ -56,7 +56,8 @@ A phase is ticked only after its check passes. Design details are in [PLAN.md](P
 - [ ] k6 script and report
 
 ## Phase 9: Docs and bonus
-- [ ] OpenAPI, README, architecture diagram
+- [x] OpenAPI, README, architecture diagram
 - [x] Nearest store with stock
 - [x] Restock suggestions
-- [ ] Helm chart on k3s
+- [x] Helm chart on k3s
+- [x] Check: every flow run on the Compose stack, one purchase on k3s

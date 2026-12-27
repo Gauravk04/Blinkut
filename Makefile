@@ -19,22 +19,30 @@ down:
 
 .PHONY: test infra up down
 
-e2e:
-	./scripts/e2e.py
+# The developer and operator tools (the tools module).
+TOOLS := java -jar tools/target/tools.jar
 
-chaos:
-	./scripts/chaos.py
+tools-jar:
+	@./mvnw -q -B -pl tools -am package -DskipTests
+
+e2e: tools-jar
+	$(TOOLS) e2e
+
+chaos: tools-jar
+	$(TOOLS) chaos
 
 # make dlq T=ORDER_EVENTS, then make dlq-replay T=ORDER_EVENTS
-dlq:
-	@set -a && . ./.env && ./scripts/dead-letters.py list $(T)
+dlq: tools-jar
+	@$(TOOLS) dead-letters list $(T)
 
-dlq-replay:
-	@set -a && . ./.env && ./scripts/dead-letters.py replay $(T)
+dlq-replay: tools-jar
+	@$(TOOLS) dead-letters replay $(T)
 
-replay:
-	set -a && . ./.env && ./scripts/replay-catalog.py
+replay: tools-jar
+	$(TOOLS) replay
 
 # make ask Q="why did checkout errors spike?" AT=2026-01-31T20:03:00+05:30
-ask:
-	@set -a && . ./.env && ./scripts/ask.py "$(Q)" $(AT)
+ask: tools-jar
+	@$(TOOLS) ask "$(Q)" $(AT)
+
+.PHONY: tools-jar e2e chaos dlq dlq-replay replay ask

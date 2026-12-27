@@ -7,6 +7,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -74,6 +75,19 @@ class PermissionTest {
     void onlyPublicEndpointsWorkWithoutAToken() throws Exception {
         assertThat(status("/open", null)).isEqualTo(200);
         assertThat(status("/for-users", null)).isEqualTo(401);
+    }
+
+    @Test
+    void aRefusedRequestStillCarriesTheCallersCorrelationId() throws Exception {
+        String id = UUID.randomUUID().toString();
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/for-users"))
+                .header(CorrelationId.HEADER, id)
+                .build();
+
+        var response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+
+        assertThat(response.headers().firstValue(CorrelationId.HEADER)).hasValue(id);
+        assertThat(response.body()).contains(id);
     }
 
     private int status(String path, String token) throws IOException, InterruptedException {

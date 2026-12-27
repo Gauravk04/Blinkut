@@ -26,6 +26,7 @@
     <module>services/notification-worker</module>
     <module>services/gateway</module>
     <module>services/ops-copilot</module>
+    <module>tools</module>
   </modules>
 
   <properties>

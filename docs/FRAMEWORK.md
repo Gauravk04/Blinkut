@@ -5,8 +5,8 @@ Spring Boot starter modules. Add the dependency and the beans configure themselv
 | Module | Provides | A service must |
 |---|---|---|
 | common-web | Uniform errors (`ApiException`, `ErrorCode`), correlation ID, JWT security, `TokenService`, `HmacSigner` | set `blinkut.security.jwt-secret`; list open endpoints in `blinkut.security.public-paths` |
-| common-data | `StateTransitions.move(table, id, from, to)` | give the table `id`, `status`, `updated_at` |
-| common-events | `OutboxPublisher`, `OutboxRelay`, `EventConsumer`, `IdempotentConsumer`, retries and DLQ, topic creation | add `classpath:db/framework/events` to `spring.flyway.locations` |
+| common-data | `StateTransitions.move(table, id, from, to)`; 429 with `Retry-After` when no database connection frees up | give the table `id`, `status`, `updated_at`; set a short `spring.datasource.hikari.connection-timeout` |
+| common-events | `OutboxPublisher`, `OutboxRelay`, `EventConsumer`, `IdempotentConsumer`, retries and DLQ, topic creation, a pooled scheduler so that one `@Scheduled` job cannot delay another | add `classpath:db/framework/events` to `spring.flyway.locations` |
 | common-idempotency | `IdempotencyExecutor.execute(scope, key, request, type, action)` | add `classpath:db/framework/idempotency` to `spring.flyway.locations` |
 | common-test | Postgres and Redpanda containers, `Concurrently.run`, `CodingRules` | use with test scope |
 
@@ -31,6 +31,8 @@ permission and the roles that hold it. Each API method names one:
 | `CHECKOUT_CREATE` | USER | `POST /api/checkout` |
 | `ORDER_READ` | USER | `GET /api/orders/:id` (own orders only) |
 | `RESERVATION_MANAGE` | SERVICE | `/internal/reservations/:id/*` |
+| `STORE_MANAGE` | SERVICE | `PUT /internal/stores/:storeId/location` |
+| `RESTOCK_READ` | SERVICE | `GET /internal/stores/:storeId/restock-suggestions` |
 | `PAYMENT_MANAGE` | SERVICE | `/internal/payments/*` |
 | `CATALOG_REPLAY` | SERVICE | `POST /internal/catalog/replay` |
 | `DEAD_LETTER_MANAGE` | SERVICE | `/internal/dead-letters` |

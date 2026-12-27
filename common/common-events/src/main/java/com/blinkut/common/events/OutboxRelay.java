@@ -27,19 +27,23 @@ public class OutboxRelay {
     private final KafkaTemplate<String, String> kafka;
     private final TransactionTemplate transaction;
     private final int batchSize;
+    private final int maxBatches;
 
     public OutboxRelay(JdbcClient jdbc, KafkaTemplate<String, String> kafka,
-            PlatformTransactionManager transactionManager, int batchSize) {
+            PlatformTransactionManager transactionManager, int batchSize, int maxBatches) {
         this.jdbc = jdbc;
         this.kafka = kafka;
         this.transaction = new TransactionTemplate(transactionManager);
         this.batchSize = batchSize;
+        this.maxBatches = maxBatches;
     }
 
+    /** Keeps going while there is a backlog, but ends after a while; the next run continues. */
     @Scheduled(fixedDelayString = "${blinkut.outbox.relay.interval:100ms}")
     public void publishPending() {
-        while (publishBatch() == batchSize) {
-            // keep going while there is a backlog
+        int batches = 1;
+        while (publishBatch() == batchSize && batches < maxBatches) {
+            batches++;
         }
     }
 

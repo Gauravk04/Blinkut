@@ -9,5 +9,9 @@ public interface PaymentProvider {
 
     PaymentState state(UUID orderId);
 
+    /**
+     * Returns or voids the order's payment. Safe for an order that was never charged: a charge that
+     * arrives later takes no money.
+     */
     void refund(UUID orderId);
 }
