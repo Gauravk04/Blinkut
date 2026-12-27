@@ -8,5 +8,4 @@ target/
 
 CLAUDE.md
 
-scripts/
-*.py
+__pycache__/
