@@ -57,6 +57,6 @@ A phase is ticked only after its check passes. Design details are in [PLAN.md](P
 
 ## Phase 9: Docs and bonus
 - [ ] OpenAPI, README, architecture diagram
-- [ ] Nearest store with stock
-- [ ] Restock suggestions
+- [x] Nearest store with stock
+- [x] Restock suggestions
 - [ ] Helm chart on k3s

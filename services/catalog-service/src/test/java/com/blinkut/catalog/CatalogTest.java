@@ -9,6 +9,9 @@ import com.blinkut.common.test.RedpandaTestConfiguration;
 import com.blinkut.common.web.TokenService;
 import com.blinkut.contracts.inventory.InventoryEventType;
 import com.blinkut.contracts.inventory.StockChanged;
+import com.blinkut.contracts.order.OrderChanged;
+import com.blinkut.contracts.order.OrderEventType;
+import com.blinkut.contracts.order.OrderStatus;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -40,6 +43,7 @@ class CatalogTest {
     @Autowired CatalogReadModel readModel;
     @Autowired InventoryProjection projection;
     @Autowired StringRedisTemplate redis;
+    @Autowired SalesLog sales;
 
     @Test
     void showsTheNewestLevelWhateverTheDeliveryOrder() throws Exception {
@@ -69,6 +73,38 @@ class CatalogTest {
         assertThat(projection.replay()).isPositive();
 
         await(() -> readModel.products("s2").equals(expected));
+    }
+
+    @Test
+    void suggestsRestockingWhatSellsFasterThanTheStockLasts() throws Exception {
+        publish("s3", "milk", 2, 1);
+        publish("s3", "rice", 500, 1);
+        await(() -> readModel.products("s3").size() == 2);
+        var order = UUID.randomUUID();
+        publishConfirmed("s3", "milk", order, 30);
+        publishConfirmed("s3", "milk", order, 30); // delivered again: not counted again
+        publishConfirmed("s3", "rice", UUID.randomUUID(), 30);
+        await(() -> sales.sold("s3", "milk") == 30 && sales.sold("s3", "rice") == 30);
+
+        var response = get("/internal/stores/s3/restock-suggestions", tokens.issueForService("tool"));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        var products = json.readTree(response.body()).get("products");
+        // 30 units in 15 minutes is 2 a minute: milk lasts 1 minute and needs 118 more for an hour.
+        assertThat(products.size()).isEqualTo(1);
+        assertThat(products.get(0).get("product_id").asString()).isEqualTo("milk");
+        assertThat(products.get(0).get("minutes_until_stock_out").asDouble()).isEqualTo(1.0);
+        assertThat(products.get(0).get("suggested_quantity").asInt()).isEqualTo(118);
+        assertThat(get("/internal/stores/s3/restock-suggestions", tokens.issue("u1")).statusCode())
+                .isEqualTo(403);
+    }
+
+    private void publishConfirmed(String store, String product, UUID order, int qty) {
+        var change = new OrderChanged(order, UUID.randomUUID(), "u1", store, product, qty, 100,
+                OrderStatus.CONFIRMED);
+        var event = new EventEnvelope<>(UUID.randomUUID(), OrderEventType.ORDER_CONFIRMED, 1, Instant.now(),
+                UUID.randomUUID().toString(), order.toString(), change);
+        kafka.send(Topic.ORDER_EVENTS.topicName(), order.toString(), json.writeValueAsString(event));
     }
 
     @Test
