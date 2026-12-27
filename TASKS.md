@@ -52,8 +52,8 @@ A phase is ticked only after its check passes. Design details are in [PLAN.md](P
 - [x] Check: consumers killed mid-sale and redelivered from the start, every order notified exactly once
 
 ## Phase 8: Deploy and load test (M6)
-- [ ] Deploy with HTTPS
-- [ ] k6 script and report
+- [x] Deploy with HTTPS (a laptop behind a temporary Cloudflare tunnel, not a server)
+- [x] k6 script and report
 
 ## Phase 9: Docs and bonus
 - [x] OpenAPI, README, architecture diagram

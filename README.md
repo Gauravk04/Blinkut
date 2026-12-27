@@ -2,8 +2,8 @@
 
 Zero-oversell inventory for a festival spike. Java 21, Spring Boot 4, PostgreSQL, Redpanda, Redis.
 
-**Status:** everything is built except the public deployment and its load test report; see
-[TASKS.md](TASKS.md). Design: [PLAN.md](PLAN.md). Framework: [docs/FRAMEWORK.md](docs/FRAMEWORK.md).
+**Status:** everything is built. The live deployment runs on a laptop behind a temporary HTTPS
+tunnel; see the [load test report](load/report.md) and [TASKS.md](TASKS.md). Design: [PLAN.md](PLAN.md). Framework: [docs/FRAMEWORK.md](docs/FRAMEWORK.md).
 API descriptions (OpenAPI): [public](contracts/openapi/public-api.yaml),
 [internal and operator](contracts/openapi/internal-api.yaml).
 
