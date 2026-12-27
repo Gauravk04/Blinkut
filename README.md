@@ -137,6 +137,12 @@ make dlq-replay T=ORDER_EVENTS   # send it to its topic again
 
 `T` is `ORDER_EVENTS` or `INVENTORY_EVENTS`. A message that fails again returns to the queue.
 
+## Deploy and load test
+
+[docs/DEPLOY.md](docs/DEPLOY.md) puts the stack on one server behind HTTPS. `make load URL=...` runs
+the k6 flash sale in [load/flash-sale.js](load/flash-sale.js) and writes `load/report.md` with
+requests per second, p95, error rate and oversell.
+
 ## Kubernetes
 
 The chart in [deploy/helm/blinkut](deploy/helm/blinkut) runs the services with PostgreSQL, Redis and

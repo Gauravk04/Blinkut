@@ -1,0 +1,22 @@
+# Added on top of compose.yaml on a public server: HTTPS in front, and nothing else exposed.
+services:
+  gateway:
+    # Reachable from outside only through Caddy.
+    ports: !override ["127.0.0.1:8080:8080"]
+
+  # Gets and renews the certificate by itself.
+  caddy:
+    profiles: ["app"]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/server/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      gateway: {condition: service_healthy}
+
+volumes:
+  caddy-data:

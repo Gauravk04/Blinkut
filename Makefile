@@ -19,6 +19,23 @@ down:
 
 .PHONY: test infra up down
 
+# On a public server: the same stack behind HTTPS (docs/DEPLOY.md).
+SERVER := docker compose -f compose.yaml -f deploy/server/compose.server.yaml --profile app --profile observe
+
+server-up:
+	$(SERVER) up -d --build --wait
+
+server-down:
+	$(SERVER) down
+
+# make load URL=https://your.domain RATE=500
+load:
+	k6 run -e BASE_URL=$(or $(URL),http://localhost:8080) $(if $(RATE),-e RATE=$(RATE)) \
+		$(if $(STOCK),-e STOCK=$(STOCK)) $(if $(USERS),-e USERS=$(USERS)) $(if $(PEAK),-e PEAK=$(PEAK)) \
+		load/flash-sale.js
+
+.PHONY: server-up server-down load
+
 # The developer and operator tools (the tools module).
 TOOLS := java -jar tools/target/tools.jar
 
