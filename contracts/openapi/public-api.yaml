@@ -17,6 +17,8 @@ info:
 
     Errors use the `Error` body. Framework errors such as an unsupported method (405) or media type
     (415) keep their HTTP status and report `VALIDATION_FAILED`. An unrouted path is 404.
+
+    `GET /` returns an HTML welcome page and needs no token.
 servers:
   - url: http://localhost:8080
     description: Gateway

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blinkut Flash Sale API</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: 16px/1.6 system-ui, sans-serif; max-width: 46rem; margin: 3rem auto; padding: 0 1rem; }
+    code, pre { font-family: ui-monospace, monospace; font-size: 0.9em; }
+    pre { overflow-x: auto; padding: 1rem; border: 1px solid #8886; border-radius: 6px; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #8886; }
+  </style>
+</head>
+<body>
+  <h1>Blinkut Flash Sale API</h1>
+  <p>Zero-oversell inventory for a festival spike. This is a REST API: every endpoint except the
+    test setup and the payment webhook needs a token.</p>
+  <p><a href="https://github.com/Gauravk04/Blinkut">Source code, architecture and API documents on GitHub</a></p>
+
+  <h2>Endpoints</h2>
+  <table>
+    <thead><tr><th>Request</th><th>Purpose</th><th>Token</th></tr></thead>
+    <tbody>
+      <tr><td><code>POST /api/eval/setup</code></td><td>Create stock and test users</td><td>No</td></tr>
+      <tr><td><code>GET /api/stores/{storeId}/products</code></td><td>List a store's products</td><td>Yes</td></tr>
+      <tr><td><code>POST /api/cart/reserve</code></td><td>Hold stock for a short time</td><td>Yes</td></tr>
+      <tr><td><code>POST /api/checkout</code></td><td>Pay for a reservation (needs <code>Idempotency-Key</code>)</td><td>Yes</td></tr>
+      <tr><td><code>GET /api/orders/{id}</code></td><td>Order status</td><td>Yes</td></tr>
+      <tr><td><code>POST /api/payments/webhook</code></td><td>Payment result, signed with <code>X-Signature</code></td><td>No</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Get a token</h2>
+  <pre>curl -X POST &lt;this address&gt;/api/eval/setup \
+  -H 'Content-Type: application/json' \
+  -d '{"store_id":"s1","product_id":"p1","stock":10,"users":1}'</pre>
+  <p>Send the returned token as <code>Authorization: Bearer &lt;token&gt;</code>.</p>
+</body>
+</html>

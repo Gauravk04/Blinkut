@@ -23,7 +23,8 @@ spring:
 blinkut:
   security:
     jwt-secret: ${JWT_SECRET:}
-    public-paths: /api/eval/setup,/api/payments/webhook
+    # "/" and "/index.html" are the welcome page: "/" forwards to the file.
+    public-paths: /,/index.html,/api/eval/setup,/api/payments/webhook
   gateway:
     inventory-url: ${INVENTORY_URL:http://localhost:8081}
     checkout-url: ${CHECKOUT_URL:http://localhost:8082}

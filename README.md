@@ -70,7 +70,7 @@ the nearest store within 25 km that has stock, named in `store_id`. Store locati
 `PUT /internal/stores/:storeId/location`. Store operators can see what needs restocking at
 `GET /internal/stores/:storeId/restock-suggestions` on the catalog.
 
-Clients use the gateway on port 8080. The other ports are bound to localhost for debugging.
+Clients use the gateway on port 8080, which shows a short welcome page at `/`. The other ports are bound to localhost for debugging.
 
 | Service | Port | Endpoints |
 |---|---|---|

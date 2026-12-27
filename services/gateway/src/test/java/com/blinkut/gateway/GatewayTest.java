@@ -79,6 +79,16 @@ class GatewayTest {
     }
 
     @Test
+    void showsTheWelcomePageWithoutAToken() throws Exception {
+        var response = get("/", null);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(
+                type -> assertThat(type).startsWith("text/html"));
+        assertThat(response.body()).contains("/api/eval/setup");
+    }
+
+    @Test
     void limitsEachUserSeparately() throws Exception {
         String busy = token();
         int refused = 0;
