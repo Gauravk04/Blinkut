@@ -3,7 +3,7 @@
 Zero-oversell inventory for a festival spike. Java 21, Spring Boot 4, PostgreSQL, Redpanda, Redis.
 
 **Status:** work in progress. The shared framework, gateway, inventory, checkout, mock payment,
-catalog, notifications, spike protection, observability and the ops copilot are built; see
+catalog, notifications, spike protection, observability, the ops copilot and dead-letter replay are built; see
 [TASKS.md](TASKS.md). Design: [PLAN.md](PLAN.md). Framework: [docs/FRAMEWORK.md](docs/FRAMEWORK.md).
 
 ## Run
@@ -45,7 +45,7 @@ Clients use the gateway on port 8080. The other ports are bound to localhost for
 | checkout-service | 8082 | `/api/checkout`, `/api/orders/:id`, `/api/payments/webhook` |
 | payment-mock | internal | used by checkout |
 | catalog-service | 8084 | `/api/stores/:storeId/products` |
-| notification-worker | internal | consumes order events |
+| notification-worker | 8085 | consumes order events |
 
 ## Under load
 
@@ -86,6 +86,22 @@ which model answered.
 
 The same tools are an MCP server (streamable HTTP) at `localhost:8086/internal/mcp`, with a service
 token: `incident_overview`, `query_metrics`, `search_logs`, `order_timeline`.
+
+## Failure and recovery
+
+`make chaos` kills the notification worker and the catalog while orders are in flight, rewinds the
+worker to its first event so that everything is delivered again, and restarts both. It passes only
+if every order is notified exactly once and the catalog shows the right stock. Run it against the
+local stack only.
+
+A message that still fails after its retries is kept in `<topic>.dlq`. Once the cause is fixed:
+
+```sh
+make dlq T=ORDER_EVENTS          # what is waiting, and why
+make dlq-replay T=ORDER_EVENTS   # send it to its topic again
+```
+
+`T` is `ORDER_EVENTS` or `INVENTORY_EVENTS`. A message that fails again returns to the queue.
 
 ## Events
 

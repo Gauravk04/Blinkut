@@ -6,9 +6,13 @@ import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.config.TopicConfig;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.kafka.config.TopicBuilder;
+import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.CommonErrorHandler;
@@ -39,6 +43,18 @@ public class EventsAutoConfiguration {
                 new FixedBackOff(properties.retryDelayMillis(), properties.retries()));
         handler.addNotRetryableExceptions(InvalidEventException.class);
         return handler;
+    }
+
+    /** Present only in a service that names the topics whose dead letters it manages. */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnProperty("blinkut.events.dead-letter-topics")
+    @Import(DeadLetterController.class)
+    static class DeadLetterConfiguration {
+        @Bean
+        DeadLetters deadLetters(ConsumerFactory<String, String> consumers, KafkaTemplate<String, String> kafka,
+                EventsProperties properties) {
+            return new DeadLetters(consumers, kafka, properties.deadLetterTopics());
+        }
     }
 
     @Bean

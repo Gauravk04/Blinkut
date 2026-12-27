@@ -22,6 +22,16 @@ down:
 e2e:
 	./scripts/e2e.py
 
+chaos:
+	./scripts/chaos.py
+
+# make dlq T=ORDER_EVENTS, then make dlq-replay T=ORDER_EVENTS
+dlq:
+	@set -a && . ./.env && ./scripts/dead-letters.py list $(T)
+
+dlq-replay:
+	@set -a && . ./.env && ./scripts/dead-letters.py replay $(T)
+
 replay:
 	set -a && . ./.env && ./scripts/replay-catalog.py
 

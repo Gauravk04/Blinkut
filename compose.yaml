@@ -189,6 +189,7 @@ services:
     depends_on: [prometheus, loki]
 
   notification-worker:
+    ports: ["127.0.0.1:8085:8085"]
     healthcheck: {<<: *app-health, test: ["CMD", "curl", "-fsS", "http://localhost:8085/actuator/health"]}
     profiles: ["app"]
     build:

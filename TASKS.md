@@ -47,8 +47,9 @@ A phase is ticked only after its check passes. Design details are in [PLAN.md](P
 - [x] Check with a real Gemini key: the answer traces the errors to inventory and quotes the log lines
 
 ## Phase 7: Resilience (G1, G2)
-- [ ] Kill-consumer chaos test
-- [ ] Dead-letter queue and replay tool
+- [x] Kill-consumer chaos test
+- [x] Dead-letter queue and replay tool
+- [x] Check: consumers killed mid-sale and redelivered from the start, every order notified exactly once
 
 ## Phase 8: Deploy and load test (M6)
 - [ ] Deploy with HTTPS

@@ -28,6 +28,8 @@ spring:
 blinkut:
   security:
     jwt-secret: ${JWT_SECRET:}
+  events:
+    dead-letter-topics: ORDER_EVENTS
   outbox:
     relay:
       enabled: false # this service publishes nothing

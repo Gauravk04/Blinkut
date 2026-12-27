@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.blinkut.common.test.PostgresTestConfiguration;
 import com.blinkut.common.test.RedpandaTestConfiguration;
+import com.blinkut.common.web.ApiException;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
@@ -25,7 +26,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Outbox, relay, broker, idempotent consumer and dead-letter queue, end to end. */
-@SpringBootTest
+@SpringBootTest(properties = {
+        "blinkut.events.dead-letter-topics=ORDER_EVENTS",
+        "blinkut.security.jwt-secret=test-secret-that-is-at-least-32-bytes-long"})
 @Import({PostgresTestConfiguration.class, RedpandaTestConfiguration.class})
 class EventPipelineTest {
     enum TestEventType implements EventType { NOTED }
@@ -36,6 +39,7 @@ class EventPipelineTest {
         final List<Integer> handled = new CopyOnWriteArrayList<>();
         final List<String> messages = new CopyOnWriteArrayList<>();
         final List<String> deadLetters = new CopyOnWriteArrayList<>();
+        volatile boolean broken = true;
 
         NoteConsumer(EventReader reader, ProcessedEvents processed) {
             super(reader, processed, "notes", TestEventType.class, Note.class);
@@ -54,7 +58,7 @@ class EventPipelineTest {
 
         @Override
         protected void handle(EventEnvelope<TestEventType, Note> event) {
-            if (event.payload().poison()) {
+            if (event.payload().poison() && broken) {
                 throw new IllegalStateException("cannot handle");
             }
             handled.add(event.payload().number());
@@ -74,6 +78,7 @@ class EventPipelineTest {
     @Autowired KafkaTemplate<String, String> kafka;
     @Autowired NoteConsumer consumer;
     @Autowired OutboxMetrics metrics;
+    @Autowired DeadLetters deadLetters;
 
     @Test
     void deliversInOrderOnceAndDeadLettersWhatFails() throws InterruptedException {
@@ -94,6 +99,27 @@ class EventPipelineTest {
 
         await(() -> consumer.deadLetters.size() == 2 && consumer.handled.contains(22));
         assertThat(consumer.handled).hasSize(21).doesNotContain(21);
+
+        assertThat(deadLetters.pending(Topic.ORDER_EVENTS, 10))
+                .hasSize(2)
+                .allSatisfy(letter -> {
+                    assertThat(letter.failedGroup()).isEqualTo("notes");
+                    assertThat(letter.error()).isNotNull();
+                });
+
+        // Once the cause is fixed, replay handles the good message; the rubbish returns to the queue.
+        consumer.broken = false;
+        assertThat(deadLetters.replay(Topic.ORDER_EVENTS, 10)).isEqualTo(2);
+        await(() -> consumer.deadLetters.size() == 3 && consumer.handled.contains(21));
+        assertThat(deadLetters.pending(Topic.ORDER_EVENTS, 10))
+                .singleElement()
+                .satisfies(letter -> assertThat(letter.body()).isEqualTo("not json"));
+    }
+
+    @Test
+    void refusesATopicThisServiceDoesNotManage() {
+        assertThatThrownBy(() -> deadLetters.pending(Topic.PAYMENT_EVENTS, 10))
+                .isInstanceOf(ApiException.class);
     }
 
     @Test

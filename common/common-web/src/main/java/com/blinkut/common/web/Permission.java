@@ -15,6 +15,7 @@ public enum Permission {
     RESERVATION_MANAGE(Role.SERVICE),
     PAYMENT_MANAGE(Role.SERVICE),
     CATALOG_REPLAY(Role.SERVICE),
+    DEAD_LETTER_MANAGE(Role.SERVICE),
     OPS_ASK(Role.SERVICE);
 
     private final Set<Role> roles;

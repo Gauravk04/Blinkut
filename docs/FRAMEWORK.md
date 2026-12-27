@@ -33,6 +33,8 @@ permission and the roles that hold it. Each API method names one:
 | `RESERVATION_MANAGE` | SERVICE | `/internal/reservations/:id/*` |
 | `PAYMENT_MANAGE` | SERVICE | `/internal/payments/*` |
 | `CATALOG_REPLAY` | SERVICE | `POST /internal/catalog/replay` |
+| `DEAD_LETTER_MANAGE` | SERVICE | `/internal/dead-letters` |
+| `OPS_ASK` | SERVICE | `POST /api/ops/ask` |
 
 `@PublicEndpoint` marks the two that need no token (payment webhook, evaluation setup); their paths are
 also in `blinkut.security.public-paths`. An endpoint with neither annotation is refused with 403, and
@@ -73,6 +75,21 @@ A service without a database, such as the catalog, excludes `DataSourceAutoConfi
 only the broker side: the event reader, retries, DLQ and topics.
 
 A message that cannot be read goes to `<topic>.dlq` at once; one that fails to process is retried first.
+
+## Manage dead letters
+
+Name the topics a service consumes, and it gets the two endpoints:
+
+```yaml
+blinkut:
+  events:
+    dead-letter-topics: ORDER_EVENTS
+```
+
+`GET /internal/dead-letters?topic=&limit=` lists what has not been replayed;
+`POST /internal/dead-letters/replay` sends it to the topic again. Only the error's type is shown,
+because its message could quote personal data. Replay goes to every group that reads the topic, so
+all of them must tolerate repeats.
 
 ## Delivery guarantees
 
