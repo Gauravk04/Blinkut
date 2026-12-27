@@ -42,7 +42,9 @@ A phase is ticked only after its check passes. Design details are in [PLAN.md](P
 - [x] Check: one correlation ID traces an order across the services
 
 ## Phase 6: AI ops (M7)
-- [ ] MCP tools and ask endpoint
+- [x] MCP tools and ask endpoint
+- [x] Check: the evidence for an injected inventory outage names the service that was down
+- [ ] Check with a real Gemini key that the answer explains it (needs `LLM_API_KEY`)
 
 ## Phase 7: Resilience (G1, G2)
 - [ ] Kill-consumer chaos test

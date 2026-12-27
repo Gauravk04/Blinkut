@@ -171,6 +171,23 @@ services:
       - ./deploy/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
     depends_on: [prometheus, loki]
 
+  # Operator tool: bound to localhost and not routed by the gateway.
+  ops-copilot:
+    profiles: ["observe"]
+    build:
+      context: .
+      args: {SERVICE: ops-copilot}
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      PROMETHEUS_URL: http://prometheus:9090
+      LOKI_URL: http://loki:3100
+      OPS_TIME_ZONE: ${OPS_TIME_ZONE:-UTC}
+      GEMINI_API_KEY: ${LLM_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+    ports: ["127.0.0.1:8086:8086"]
+    healthcheck: {<<: *app-health, test: ["CMD", "curl", "-fsS", "http://localhost:8086/actuator/health"]}
+    depends_on: [prometheus, loki]
+
   notification-worker:
     healthcheck: {<<: *app-health, test: ["CMD", "curl", "-fsS", "http://localhost:8085/actuator/health"]}
     profiles: ["app"]

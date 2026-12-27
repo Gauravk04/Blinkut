@@ -1,5 +1,6 @@
 package com.blinkut.checkout.domain;
 
+import com.blinkut.contracts.order.OrderStatus;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,6 +17,10 @@ class OrderObserver {
 
     OrderObserver(MeterRegistry meters) {
         this.meters = meters;
+        // Registered at zero, so the first order to reach a state still shows as an increase.
+        for (OrderStatus status : OrderStatus.values()) {
+            meters.counter(METRIC, "status", status.name());
+        }
     }
 
     @TransactionalEventListener

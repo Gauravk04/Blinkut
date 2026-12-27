@@ -39,7 +39,7 @@ public class Routes {
                 .before(uri(url))
                 .before(filters.correlationId())
                 .filter(filters.rateLimit())
-                .filter(filters.bulkhead())
+                .filter(filters.bulkhead(name))
                 .after(removeResponseHeader(CorrelationId.HEADER)) // the gateway has set it already
                 .build();
     }

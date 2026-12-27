@@ -163,7 +163,8 @@ Webhook body (signed with `X-Signature: t=<seconds>,v1=<hex HMAC-SHA256(secret, 
 - JSON logs with `correlation_id` passed through HTTP headers, the outbox and Kafka headers.
 - RED metrics per service, plus mismatched stock rows (oversell, always 0), refusals and errors by code, saga states, outbox lag, consumer lag and DLQ size. The last two come from the broker's offsets.
 - Grafana Alloy ships container logs to Loki. The Grafana dashboard is stored as code.
-- ops-copilot exposes MCP tools (`query_metrics`, `search_logs`, `order_timeline`) and `POST /api/ops/ask` for "why did checkout errors spike at 20:03?". Answers must cite the metrics and log lines used. The endpoint needs authentication and an LLM API key.
+- ops-copilot exposes MCP tools (`incident_overview`, `query_metrics`, `search_logs`, `order_timeline`) at `/internal/mcp` and `POST /api/ops/ask` for "why did checkout errors spike at 20:03?". Both need a service token. The response carries every tool result behind the answer, so it can be checked. Gemini writes the explanation; without a key the evidence is returned alone.
+- It is an operator tool, so the public gateway does not route to it.
 
 ### 3.6 Contract and test hooks
 

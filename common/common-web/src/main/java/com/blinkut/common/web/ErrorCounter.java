@@ -10,6 +10,10 @@ public class ErrorCounter {
 
     public ErrorCounter(MeterRegistry meters) {
         this.meters = meters;
+        // Registered at zero, so the first burst of a code still shows as an increase.
+        for (ErrorCode code : ErrorCode.values()) {
+            meters.counter(METRIC, "code", code.name());
+        }
     }
 
     public void count(ErrorCode code) {

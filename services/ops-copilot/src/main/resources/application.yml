@@ -1,0 +1,51 @@
+server:
+  port: 8086
+  shutdown: graceful
+
+spring:
+  application:
+    name: ops-copilot
+  threads:
+    virtual:
+      enabled: true
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+  ai:
+    mcp:
+      server:
+        name: blinkut-ops
+        protocol: stateless
+        # Under /internal, so only service tokens may use it.
+        streamable-http:
+          mcp-endpoint: /internal/mcp
+        modern:
+          mcp-endpoint: /internal/mcp
+
+blinkut:
+  security:
+    jwt-secret: ${JWT_SECRET:}
+  ops:
+    prometheus-url: ${PROMETHEUS_URL:http://localhost:9090}
+    loki-url: ${LOKI_URL:http://localhost:3100}
+    time-zone: ${OPS_TIME_ZONE:UTC}
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-3.8-flash}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+logging:
+  structured:
+    format:
+      console: ecs

@@ -3,7 +3,7 @@
 Zero-oversell inventory for a festival spike. Java 21, Spring Boot 4, PostgreSQL, Redpanda, Redis.
 
 **Status:** work in progress. The shared framework, gateway, inventory, checkout, mock payment,
-catalog, notifications, spike protection and observability are built; see
+catalog, notifications, spike protection, observability and the ops copilot are built; see
 [TASKS.md](TASKS.md). Design: [PLAN.md](PLAN.md). Framework: [docs/FRAMEWORK.md](docs/FRAMEWORK.md).
 
 ## Run
@@ -70,6 +70,20 @@ The dashboard shows rate, errors and latency per service, refusals by error code
 mismatched stock rows (oversell, which must stay 0), outbox lag, consumer lag and dead-letter
 queues. To follow one request, paste its `X-Correlation-Id` response header, or an order ID, into
 the log search box.
+
+## Ops copilot
+
+```sh
+make ask Q="why did checkout errors spike at 20:03?" AT=2026-01-31T20:03:00+05:30
+```
+
+It looks at the metrics and logs around that time (`AT` defaults to now), and Gemini explains them,
+calling the tools for more where needed. The response lists every tool result it used. Set
+`LLM_API_KEY` in `.env`; without it you get the evidence only. Log lines are sent to Google when a
+key is set. `OPS_TIME_ZONE` says how to read a time written in the question.
+
+The same tools are an MCP server (streamable HTTP) at `localhost:8086/internal/mcp`, with a service
+token: `incident_overview`, `query_metrics`, `search_logs`, `order_timeline`.
 
 ## Events
 
