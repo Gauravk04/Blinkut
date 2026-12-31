@@ -13,6 +13,7 @@ scrape_configs:
           - catalog-service:8084
           - notification-worker:8085
           - ops-copilot:8086
+          - storefront-service:8087
 
   # Consumer lag and dead-letter queue sizes come from the broker's offsets.
   - job_name: redpanda

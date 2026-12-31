@@ -24,11 +24,13 @@ blinkut:
   security:
     jwt-secret: ${JWT_SECRET:}
     # "/" and "/index.html" are the welcome page: "/" forwards to the file.
-    public-paths: /,/index.html,/api/eval/setup,/api/payments/webhook
+    # The website's shoppers have a cookie instead of a token, which the storefront checks.
+    public-paths: /,/index.html,/api/eval/setup,/api/payments/webhook,/api/v1/**
   gateway:
     inventory-url: ${INVENTORY_URL:http://localhost:8081}
     checkout-url: ${CHECKOUT_URL:http://localhost:8082}
     catalog-url: ${CATALOG_URL:http://localhost:8084}
+    storefront-url: ${STOREFRONT_URL:http://localhost:8087}
     requests-per-second: ${RATE_LIMIT_PER_SECOND:10}
     burst: ${RATE_LIMIT_BURST:20}
     max-concurrent-per-backend: ${MAX_CONCURRENT_PER_BACKEND:200}

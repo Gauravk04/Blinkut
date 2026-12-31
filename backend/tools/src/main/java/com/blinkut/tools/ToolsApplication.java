@@ -5,6 +5,7 @@ import java.nio.file.Path;
 /** The one entry point of the developer and operator tools. Run it from the repository root. */
 public final class ToolsApplication {
     private static final Path LOCAL_CONFIG = Path.of("config", "application-local.yml");
+    private static final int DEFAULT_SHOP_STOCK = 100;
 
     private ToolsApplication() {}
 
@@ -24,6 +25,8 @@ public final class ToolsApplication {
             switch (command) {
                 case E2E -> new E2eCheck(new Shop(api)).run();
                 case CHAOS -> new ChaosCheck(new Shop(api), new Compose(), api).run();
+                case SHOP_STOCK -> new Shop(api)
+                        .stockWebsite(args.length > 1 ? Integer.parseInt(args[1]) : DEFAULT_SHOP_STOCK);
                 case REPLAY -> operator(api).replayCatalog();
                 case ASK -> operator(api).ask(argument(args, 1), args.length > 2 ? args[2] : null);
                 case DEAD_LETTERS -> operator(api)

@@ -43,6 +43,7 @@ class GatewayTest {
         String url = "http://localhost:" + BACKEND.getAddress().getPort();
         registry.add("blinkut.gateway.inventory-url", () -> url);
         registry.add("blinkut.gateway.catalog-url", () -> url);
+        registry.add("blinkut.gateway.storefront-url", () -> url);
     }
 
     @AfterAll
@@ -69,6 +70,11 @@ class GatewayTest {
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).isEqualTo("Bearer " + token + "|" + correlationId + "|{\"qty\":1}");
         assertThat(response.headers().allValues(CorrelationId.HEADER)).containsExactly(correlationId);
+    }
+
+    @Test
+    void forwardsTheWebsiteApiWithoutAToken() throws Exception {
+        assertThat(get("/api/v1/products?collection=popular", null).statusCode()).isEqualTo(200);
     }
 
     @Test

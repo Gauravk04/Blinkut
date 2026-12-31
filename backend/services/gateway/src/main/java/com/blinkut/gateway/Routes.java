@@ -32,6 +32,12 @@ public class Routes {
         return backend("catalog", path("/api/stores/**"), settings.catalogUrl(), filters);
     }
 
+    /** The website's API, under its own version prefix. */
+    @Bean
+    RouterFunction<ServerResponse> storefrontRoute(GatewaySettings settings, GatewayFilters filters) {
+        return backend("storefront", path("/api/v1/**"), settings.storefrontUrl(), filters);
+    }
+
     private static RouterFunction<ServerResponse> backend(
             String name, RequestPredicate paths, String url, GatewayFilters filters) {
         return route(name)

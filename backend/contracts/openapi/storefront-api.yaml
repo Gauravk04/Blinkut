@@ -1,0 +1,188 @@
+openapi: 3.1.0
+info:
+  title: Blinkut website API
+  version: "1.0.0"
+  description: |
+    What the shopper website calls, through the gateway. All JSON is camelCase and money is in paise.
+
+    There are no accounts. `POST /api/v1/baskets` sets an HTTP-only `blinkut_session` cookie, and a
+    basket or order is visible only with the cookie that made it. These endpoints are not rate
+    limited per caller.
+
+    Errors use the shared body `{code, message, correlationId}`; `message` is meant for the shopper.
+servers:
+  - url: http://localhost:8080/api/v1
+
+paths:
+  /products:
+    get:
+      summary: Products of one collection
+      parameters:
+        - name: collection
+          in: query
+          required: true
+          schema: {type: string, enum: [featured, popular]}
+      responses:
+        "200":
+          description: In display order
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: "#/components/schemas/Product"}}
+  /delivery-estimate:
+    get:
+      summary: Whether a PIN code is delivered to
+      parameters:
+        - name: pincode
+          in: query
+          required: true
+          schema: {type: integer, minimum: 100000, maximum: 999999}
+      responses:
+        "200":
+          description: The estimate
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  serviceable: {type: boolean}
+                  etaMinutes: {type: integer}
+        "400": {$ref: "#/components/responses/Error"}
+  /baskets:
+    post:
+      summary: Start an empty basket, and a session if there is none
+      responses:
+        "200": {$ref: "#/components/responses/Basket"}
+  /baskets/{id}:
+    get:
+      summary: One's own basket, priced now
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      responses:
+        "200": {$ref: "#/components/responses/Basket"}
+        "404": {$ref: "#/components/responses/Error"}
+  /baskets/{id}/items/{productId}:
+    put:
+      summary: Set how many of a product the basket holds; 0 removes it
+      description: Holds no stock. More than is available is refused.
+      parameters:
+        - {$ref: "#/components/parameters/Id"}
+        - {name: productId, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantity]
+              properties:
+                quantity: {type: integer, minimum: 0}
+      responses:
+        "200": {$ref: "#/components/responses/Basket"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /orders:
+    post:
+      summary: Order everything in a basket
+      description: |
+        Holds stock for every line first, so nothing is charged unless all of it is there, then pays
+        for each line. Repeating the request with the same key returns the same order.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, maxLength: 100}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [basketId, addressId]
+              properties:
+                basketId: {type: string, format: uuid}
+                addressId: {type: string, maxLength: 64}
+      responses:
+        "200": {$ref: "#/components/responses/Order"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /orders/{id}:
+    get:
+      summary: One's own order
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      responses:
+        "200": {$ref: "#/components/responses/Order"}
+        "404": {$ref: "#/components/responses/Error"}
+  /orders/{id}/events:
+    get:
+      summary: The order as server-sent events
+      description: One event per connection; the browser reconnects after the `retry` time.
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      responses:
+        "200":
+          description: An event whose data is an Order
+          content:
+            text/event-stream:
+              schema: {type: string}
+        "404": {$ref: "#/components/responses/Error"}
+
+components:
+  parameters:
+    Id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  responses:
+    Basket:
+      description: The basket
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              id: {type: string, format: uuid}
+              lines:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    productId: {type: string}
+                    quantity: {type: integer}
+              totalPaise: {type: integer}
+    Order:
+      description: The order, worded for the shopper
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              id: {type: string, format: uuid}
+              status: {type: string, enum: [PLACED, PACKED, CANCELLED]}
+              totalPaise: {type: integer}
+              etaMinutes: {type: integer}
+              title: {type: string}
+              message: {type: string}
+              isSuccess: {type: boolean}
+              isFinal: {type: boolean}
+    Error:
+      description: Refused
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code: {type: string}
+              message: {type: string}
+              correlationId: {type: string}
+  schemas:
+    Product:
+      type: object
+      properties:
+        id: {type: string}
+        slug: {type: string}
+        name: {type: string}
+        description: {type: string}
+        pricePaise: {type: integer}
+        unit: {type: string}
+        imageUrl: {type: string}
+        theme: {type: string, enum: [orange, pink, lime]}
+        model: {type: [string, "null"], enum: [can, donut, bottle, null]}
+        displayWord: {type: [string, "null"]}
+        inStock: {type: boolean}
+        maxPerOrder: {type: integer}

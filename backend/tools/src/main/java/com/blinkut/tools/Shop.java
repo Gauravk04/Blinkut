@@ -26,6 +26,7 @@ public class Shop {
     private static final Set<OrderStatus> FINISHED =
             EnumSet.of(OrderStatus.CONFIRMED, OrderStatus.CANCELLED, OrderStatus.REFUNDED);
     private static final String SOLD_OUT = "SOLD_OUT";
+    private static final String WEBSITE_STORE = "web"; // the storefront's default store
 
     /** A registered user, by the token the gateway accepts. */
     public record Shopper(String token) {}
@@ -51,6 +52,19 @@ public class Shop {
         var shoppers = new ArrayList<Shopper>();
         setup.required("users").forEach(user -> shoppers.add(new Shopper(user.required("token").asString())));
         return shoppers;
+    }
+
+    /** Puts every product the website sells on sale in its store. */
+    void stockWebsite(int units) {
+        for (String collection : List.of("featured", "popular")) {
+            api.get(GATEWAY + "/api/v1/products?collection=" + collection, Map.of())
+                    .expect(HttpStatus.OK)
+                    .forEach(product -> {
+                        String id = product.required("id").asString();
+                        seed(WEBSITE_STORE, id, units, 0);
+                        System.out.println(id + ": " + units);
+                    });
+        }
     }
 
     /** Reserves and checks out one unit; returns the finished order, or empty when sold out. */

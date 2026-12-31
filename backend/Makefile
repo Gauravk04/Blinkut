@@ -62,4 +62,8 @@ replay: tools-jar
 ask: tools-jar
 	@$(TOOLS) ask "$(Q)" $(AT)
 
-.PHONY: tools-jar e2e chaos dlq dlq-replay replay ask
+# Puts stock behind the website's products (needs eval mode): make shop-stock [UNITS=100]
+shop-stock: tools-jar
+	$(TOOLS) shop-stock $(UNITS)
+
+.PHONY: tools-jar e2e chaos dlq dlq-replay replay ask shop-stock

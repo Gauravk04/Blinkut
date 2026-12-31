@@ -1,0 +1,57 @@
+server:
+  port: 8087
+  shutdown: graceful
+
+spring:
+  application:
+    name: storefront-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/blinkut}
+    username: ${DB_USER:blinkut}
+    password: ${DB_PASSWORD:}
+    hikari:
+      schema: storefront
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:2000}
+  flyway:
+    default-schema: storefront
+
+# The website's API uses camelCase, so no snake_case naming here, unlike the other services.
+blinkut:
+  security:
+    jwt-secret: ${JWT_SECRET:}
+    # Shoppers sign in with a cookie that this service checks itself.
+    public-paths: /api/v1/**
+    # How long a shopper's basket and orders stay reachable.
+    token-ttl: 24h
+  storefront:
+    inventory-url: ${INVENTORY_URL:http://localhost:8081}
+    checkout-url: ${CHECKOUT_URL:http://localhost:8082}
+    catalog-url: ${CATALOG_URL:http://localhost:8084}
+    store-id: ${SHOP_STORE_ID:web}
+    delivery-minutes: 9
+    first-pincode: 411001
+    last-pincode: 411062
+    # Browsers accept a secure cookie from localhost; turn off only to test over plain HTTP elsewhere.
+    secure-cookie: ${SECURE_COOKIE:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+logging:
+  structured:
+    format:
+      console: ecs

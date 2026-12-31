@@ -14,9 +14,15 @@ export interface Product {
 }
 export interface BasketLine { productId: string; quantity: number }
 export interface Basket { id: string; lines: BasketLine[]; totalPaise: number }
+/** The server words the order and says how far it is, so the website holds no rules about statuses. */
 export interface Order {
-  id: string; status: 'PLACED' | 'PACKED' | 'ON_THE_WAY' | 'DELIVERED' | 'CANCELLED';
+  id: string;
+  status: string;
   totalPaise: number; etaMinutes: number;
+  title: string; message: string;
+  isSuccess: boolean;
+  /** Nothing more will change. */
+  isFinal: boolean;
 }
 export interface DeliveryEstimate { serviceable: boolean; etaMinutes: number }
 export interface ApiErrorBody { code: string; message: string; fields?: Record<string, string> }

@@ -10,7 +10,8 @@ public enum ServiceName {
     CHECKOUT("checkout-service"),
     PAYMENT_MOCK("payment-mock"),
     CATALOG("catalog-service"),
-    NOTIFICATION("notification-worker");
+    NOTIFICATION("notification-worker"),
+    STOREFRONT("storefront-service");
 
     private final String label;
 

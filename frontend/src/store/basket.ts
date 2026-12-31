@@ -77,6 +77,16 @@ export const useBasket = create<State>((set, get) => {
     }
   };
 
+  /** A basket the server no longer has (its session ran out) is forgotten; the next change starts one. */
+  const forgetIfGone = (error: unknown) => {
+    if (error instanceof ApiError && error.status === 404) {
+      write(BASKET_KEY, null);
+      confirmed = {};
+      return true;
+    }
+    return false;
+  };
+
   return {
     products: {},
     quantities: {},
@@ -99,9 +109,7 @@ export const useBasket = create<State>((set, get) => {
       try {
         accept(await api.getBasket(id));
       } catch (error) {
-        if (error instanceof ApiError && error.status === 404) {
-          write(BASKET_KEY, null);
-        } else if (error instanceof ApiError) {
+        if (!forgetIfGone(error) && error instanceof ApiError) {
           get().say(error.message);
         }
       }
@@ -135,11 +143,14 @@ export const useBasket = create<State>((set, get) => {
           accept(basket);
         } catch (error) {
           pending--;
+          const isGone = forgetIfGone(error);
           set((state) => ({
             quantities: withQuantity(state.quantities, product.id, confirmed[product.id] ?? 0),
           }));
           get().say(error instanceof ApiError ? error.message : 'Your basket could not be updated.');
-          if (pending === 0) {
+          if (isGone) {
+            set({ quantities: {}, totalPaise: 0 });
+          } else if (pending === 0) {
             await get().refresh().catch(() => undefined);
           }
         }

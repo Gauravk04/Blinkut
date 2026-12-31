@@ -21,17 +21,32 @@ Copy `.env.example` to `.env.local` to change them. Restart the dev server after
 |---|---|---|
 | `VITE_USE_MOCKS` | `true` | Sample data inside the browser, no server needed |
 | `VITE_API_BASE_URL` | `http://localhost:8080/api/v1` | The API, when mocks are off |
+| `API_PROXY_TARGET` | `http://localhost:8080` | Where this site's server sends `/api` |
 | `VITE_DEFAULT_ADDRESS_ID` | `default` | Sent with an order until there is an address book |
+
+## With the backend
+
+```sh
+cd backend
+make up           # the whole stack
+make shop-stock   # puts 100 of each product on sale; needs eval mode
+cd ../frontend
+printf 'VITE_USE_MOCKS=false\nVITE_API_BASE_URL=/api/v1\n' > .env.local
+npm run dev
+```
+
+Keep the API as a path (`/api/v1`): the site and API then share an address, which the session cookie
+needs. The cookie is `Secure`; Chrome accepts it on `http://localhost`, but over plain HTTP on any
+other address set `SECURE_COOKIE=false` on the storefront service, or use HTTPS.
 
 ## Seeing the rare states on mocks
 
 Add `?scenario=` to the address: `soldout`, `empty`, `error`, `refuse` (the server rejects a basket
 change) or `price` (a price changes at checkout). PIN codes 411001 to 411062 are deliverable.
 
-## Switching to a real API
+## The API
 
-Set `VITE_USE_MOCKS=false` and `VITE_API_BASE_URL`. No code changes. **The backend in this repository
-does not serve this API yet.** It needs:
+Served by `backend/services/storefront-service`, through the gateway:
 
 | Method | Path | Body or answer |
 |---|---|---|
@@ -45,9 +60,9 @@ does not serve this API yet.** It needs:
 | GET | `/orders/{id}/events` | Server-sent events, each an `Order` |
 
 Types are in [src/api/types.ts](src/api/types.ts). Money is in paise. Errors are
-`{ code, message, fields? }`; the message is shown to the shopper. Use the code `PRICE_CHANGED` when a
-price changed at checkout. Sign-in is a secure, HTTP-only cookie, so the server must allow this site's
-origin with credentials.
+`{ code, message }`; the message is shown to the shopper. An `Order` carries the `title`, `message`,
+`isSuccess` and `isFinal` the drawer shows, so the site holds no rules about order statuses. A shopper is
+an anonymous session in a secure, HTTP-only cookie.
 
 ## Product pictures
 
@@ -72,4 +87,6 @@ the file.
 - Checked in Chrome on an Apple M2 (60 fps while scrolling). Not checked on Safari, Firefox, a real
   phone or a slow device, so the lower-resolution and give-up steps have not been triggered.
 - Live order status needs the real API; mocks only return the placed order.
+- Every product in a collection is loaded and drawn at once. A catalogue of hundreds needs categories,
+  search and paging first.
 - The reference zip in the brief was not supplied, so look and motion follow the written specification.

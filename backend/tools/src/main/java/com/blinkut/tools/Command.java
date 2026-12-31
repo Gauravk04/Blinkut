@@ -6,6 +6,7 @@ import java.util.Locale;
 public enum Command {
     E2E(""),
     CHAOS(""),
+    SHOP_STOCK("[units of each product]"),
     REPLAY(""),
     ASK("<question> [time, e.g. 2026-01-31T20:03:00+05:30]"),
     DEAD_LETTERS("list|replay ORDER_EVENTS|INVENTORY_EVENTS [limit]");

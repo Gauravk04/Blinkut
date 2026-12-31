@@ -50,7 +50,9 @@ async function get<T>(path: string): Promise<T> {
 function normalise(product: Product): Product {
   return {
     ...product,
-    imageUrl: new URL(product.imageUrl, API_BASE_URL).href,
+    // the API may be on this site (a path) or on another (a full address)
+    imageUrl: new URL(product.imageUrl, new URL(API_BASE_URL, window.location.origin)).href,
+    displayWord: product.displayWord ?? undefined,
     theme: THEMES.find((theme) => theme === product.theme) ?? 'orange',
     model: MODELS.find((model) => model === product.model),
   };
@@ -73,7 +75,13 @@ export const httpApi: Api = {
   watchOrder: (id, onChange) => {
     const events = new EventSource(
       `${API_BASE_URL}/orders/${encodeURIComponent(id)}/events`, { withCredentials: true });
-    events.onmessage = (event) => onChange(JSON.parse(event.data) as Order);
+    events.onmessage = (event) => {
+      const order = JSON.parse(event.data) as Order;
+      if (order.isFinal) {
+        events.close();
+      }
+      onChange(order);
+    };
     return () => events.close();
   },
 };

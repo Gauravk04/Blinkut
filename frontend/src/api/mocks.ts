@@ -124,6 +124,8 @@ export const mockApi: Api = {
     }
     const order: Order = {
       id: crypto.randomUUID(), status: 'PLACED', totalPaise: priced(basketId).totalPaise, etaMinutes: ETA_MINUTES,
+      title: 'Order placed', message: 'Payment received. We are packing your order.',
+      isSuccess: true, isFinal: true,
     };
     orders.set(order.id, order);
     orderByKey.set(idempotencyKey, order);

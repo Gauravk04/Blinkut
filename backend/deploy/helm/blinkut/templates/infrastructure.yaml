@@ -8,6 +8,7 @@ data:
     CREATE SCHEMA IF NOT EXISTS inventory;
     CREATE SCHEMA IF NOT EXISTS checkout;
     CREATE SCHEMA IF NOT EXISTS notification;
+    CREATE SCHEMA IF NOT EXISTS storefront;
 ---
 apiVersion: apps/v1
 kind: StatefulSet

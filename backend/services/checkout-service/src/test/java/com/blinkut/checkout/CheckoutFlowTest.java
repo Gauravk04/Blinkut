@@ -35,6 +35,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,6 +59,7 @@ class CheckoutFlowTest {
     static class FakeInventory implements InventoryClient {
         final Set<UUID> confirmed = ConcurrentHashMap.newKeySet();
         final Set<UUID> released = ConcurrentHashMap.newKeySet();
+        final AtomicReference<String> product = new AtomicReference<>("p1");
         final AtomicBoolean soldOutOnConfirm = new AtomicBoolean();
         final AtomicBoolean down = new AtomicBoolean();
         final AtomicBoolean slowOnConfirm = new AtomicBoolean();
@@ -66,7 +68,7 @@ class CheckoutFlowTest {
 
         @Override
         public Hold hold(UUID id, String userId, Duration atLeast) {
-            return new Hold("s1", "p1", 2);
+            return new Hold("s1", product.get(), 2);
         }
 
         @Override
@@ -151,6 +153,7 @@ class CheckoutFlowTest {
 
     @BeforeEach
     void reset() {
+        inventory.product.set("p1");
         inventory.soldOutOnConfirm.set(false);
         inventory.down.set(false);
         inventory.slowOnConfirm.set(false);
@@ -233,6 +236,22 @@ class CheckoutFlowTest {
 
         await(order, OrderStatus.CANCELLED);
         assertThat(payments.state(order)).isEqualTo(PaymentState.REFUNDED);
+    }
+
+    @Test
+    void aProductWithItsOwnPriceIsChargedThatPrice() throws Exception {
+        inventory.product.set("priced");
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/internal/prices/priced"))
+                .header("Authorization", "Bearer " + tokens.issueForService("test"))
+                .header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString("{\"unit_price\":4500}"))
+                .build();
+        assertThat(http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(204);
+
+        UUID order = checkout(UUID.randomUUID());
+
+        assertThat(jdbc.sql("SELECT amount FROM orders WHERE id = :id").param("id", order)
+                .query(Long.class).single()).isEqualTo(9000);
     }
 
     @Test

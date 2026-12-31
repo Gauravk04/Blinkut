@@ -10,7 +10,7 @@ public class ApiException extends RuntimeException {
     private final transient Map<String, String> headers;
 
     public ApiException(ErrorCode code) {
-        this(code, null);
+        this(code, (Duration) null);
     }
 
     public ApiException(ErrorCode code, Duration retryAfter) {
@@ -24,6 +24,14 @@ public class ApiException extends RuntimeException {
         this.code = code;
         this.retryAfter = retryAfter;
         this.headers = Map.copyOf(headers);
+    }
+
+    /** For errors whose message names what went wrong, to be shown to the person as it is. */
+    public ApiException(ErrorCode code, String message) {
+        super(message, null, false, false);
+        this.code = code;
+        this.retryAfter = null;
+        this.headers = Map.of();
     }
 
     public Map<String, String> headers() {

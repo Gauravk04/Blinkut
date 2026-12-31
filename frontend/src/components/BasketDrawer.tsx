@@ -74,15 +74,18 @@ export function BasketDrawer({ isOnline }: { isOnline: boolean }) {
     setStep('placing');
     const basket = useBasket.getState();
     try {
-      const shown = basket.totalPaise;
       await basket.settled();
-      const current = await basket.refresh();
-      if (step !== 'confirm' && shown !== null && current !== shown) {
-        setStep('confirm');
-        setProblem('A price changed. Check the new total.');
-        return;
+      // With a key already, this is a retry: the server may have the order and no longer the basket.
+      if (orderKey.current === null) {
+        const shown = basket.totalPaise;
+        const current = await basket.refresh();
+        if (step !== 'confirm' && shown !== null && current !== shown) {
+          setStep('confirm');
+          setProblem('A price changed. Check the new total.');
+          return;
+        }
+        orderKey.current = crypto.randomUUID();
       }
-      orderKey.current ??= crypto.randomUUID();
       const placed = await api.placeOrder(await basket.basketId(), DEFAULT_ADDRESS_ID, orderKey.current);
       setOrder(placed);
       setStep('placed');
@@ -117,9 +120,14 @@ export function BasketDrawer({ isOnline }: { isOnline: boolean }) {
 
         {step === 'placed' && order ? (
           <div className="empty" role="status">
-            <svg className="tick" viewBox="0 0 48 48" aria-hidden="true"><path d="M12 25l8 8 16-17" /></svg>
-            <p className="title">Order placed</p>
-            <p>{formatMoney(order.totalPaise)} and about {order.etaMinutes} minutes to your door.</p>
+            {order.isSuccess && (
+              <svg className="tick" viewBox="0 0 48 48" aria-hidden="true"><path d="M12 25l8 8 16-17" /></svg>
+            )}
+            <p className="title">{order.title}</p>
+            <p>{order.message}</p>
+            {order.isSuccess && (
+              <p>{formatMoney(order.totalPaise)} and about {order.etaMinutes} minutes to your door.</p>
+            )}
             <button type="button" className="button" onClick={close}>Keep shopping</button>
           </div>
         ) : rows.length === 0 ? (

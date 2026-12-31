@@ -1,0 +1,3 @@
+blinkut:
+  security:
+    jwt-secret: test-secret-that-is-at-least-32-bytes-long

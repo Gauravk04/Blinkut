@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
- * unitPrice (paise) is a flat placeholder until the catalog holds product prices. concurrency is how
+ * unitPrice (paise) is the flat price of a product that has none of its own. concurrency is how
  * many orders the saga works on at once; keep it below the database pool size, so that background
  * work always leaves connections for requests.
  */

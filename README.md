@@ -5,11 +5,12 @@ Zero-oversell inventory for a festival spike. Java 21, Spring Boot 4, PostgreSQL
 | Folder | Holds |
 |---|---|
 | [backend](backend) | The Java services, contracts, deployment and load test. Run its commands from this folder. |
-| [frontend](frontend) | The shopper website ([its README](frontend/README.md)). It runs on sample data and is not yet connected to the backend. |
+| [frontend](frontend) | The shopper website ([its README](frontend/README.md)), on the backend or on sample data. |
 
 **Status:** the backend is complete. The live deployment runs on a laptop behind a temporary HTTPS
 tunnel; see the [load test report](backend/load/report.md) and [TASKS.md](backend/TASKS.md). Design: [PLAN.md](backend/PLAN.md). Framework: [docs/FRAMEWORK.md](backend/docs/FRAMEWORK.md).
 API descriptions (OpenAPI): [public](backend/contracts/openapi/public-api.yaml),
+[website](backend/contracts/openapi/storefront-api.yaml),
 [internal and operator](backend/contracts/openapi/internal-api.yaml).
 
 ## Architecture
@@ -20,6 +21,10 @@ flowchart LR
     gateway --> inventory
     gateway --> checkout
     gateway --> catalog
+    gateway --> storefront[storefront: website API]
+    storefront -- reserve, pay --> inventory
+    storefront --> checkout
+    storefront -- stock --> catalog
     checkout -- confirm, release --> inventory
     checkout -- charge --> payment[payment mock]
     payment -- signed webhook --> checkout
@@ -86,6 +91,10 @@ Clients use the gateway on port 8080, which shows a short welcome page at `/`. T
 | payment-mock | internal | used by checkout |
 | catalog-service | 8084 | `/api/stores/:storeId/products` |
 | notification-worker | 8085 | consumes order events |
+| storefront-service | 8087 | `/api/v1/**`, the website's products, baskets and orders |
+
+The website buys through the same reserve and checkout APIs as any client, so the zero-oversell rules
+apply to it too. `make shop-stock` puts its products on sale (needs eval mode).
 
 ## Under load
 

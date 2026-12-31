@@ -25,9 +25,11 @@ public class OrderService {
     private final OutboxPublisher outbox;
     private final CheckoutProperties properties;
     private final ApplicationEventPublisher events;
+    private final PriceRepository prices;
 
     OrderService(OrderRepository orders, StateTransitions transitions, OutboxPublisher outbox,
-            CheckoutProperties properties, ApplicationEventPublisher events) {
+            CheckoutProperties properties, ApplicationEventPublisher events, PriceRepository prices) {
+        this.prices = prices;
         this.events = events;
         this.orders = orders;
         this.transitions = transitions;
@@ -38,8 +40,9 @@ public class OrderService {
     /** Returns the order for the reservation, creating it only if there is none. */
     @Transactional
     public Order create(UUID reservationId, String userId, String storeId, String productId, int qty) {
+        long unitPrice = prices.find(productId).orElse(properties.unitPrice());
         var created = orders.insert(UUID.randomUUID(), reservationId, userId, storeId, productId, qty,
-                properties.unitPrice() * qty, properties.paymentTimeout(), CorrelationId.current());
+                unitPrice * qty, properties.paymentTimeout(), CorrelationId.current());
         created.ifPresent(order -> {
             publish(OrderEventType.ORDER_CREATED, order, order.status());
             events.publishEvent(new OrderMoved(order.id(), null, order.status()));
