@@ -1,0 +1,40 @@
+/* The locked design system: the only file with raw colours, type and gaps. */
+@font-face{font-family:Onest;font-weight:500;font-display:swap;src:url('../assets/fonts/onest-latin-500-normal.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+2000-206F,U+20AC,U+2122,U+2212}
+@font-face{font-family:Onest;font-weight:700;font-display:swap;src:url('../assets/fonts/onest-latin-700-normal.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+2000-206F,U+20AC,U+2122,U+2212}
+@font-face{font-family:Onest;font-weight:900;font-display:swap;src:url('../assets/fonts/onest-latin-900-normal.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+2000-206F,U+20AC,U+2122,U+2212}
+@font-face{font-family:Onest;font-weight:500;font-display:swap;src:url('../assets/fonts/onest-latin-ext-500-normal.woff2') format('woff2');unicode-range:U+0100-02AF,U+1E00-1E9F,U+20A0-20AB,U+20AD-20C0}
+@font-face{font-family:Onest;font-weight:700;font-display:swap;src:url('../assets/fonts/onest-latin-ext-700-normal.woff2') format('woff2');unicode-range:U+0100-02AF,U+1E00-1E9F,U+20A0-20AB,U+20AD-20C0}
+@font-face{font-family:Onest;font-weight:900;font-display:swap;src:url('../assets/fonts/onest-latin-ext-900-normal.woff2') format('woff2');unicode-range:U+0100-02AF,U+1E00-1E9F,U+20A0-20AB,U+20AD-20C0}
+
+:root{
+  /* Colour: neutrals carry the interface, one product colour carries the screen */
+  --ink:#1B1B1F; --ink-soft:#55555E; --paper:#FFFFFF; --mist:#F3F3F5;
+  --orange:#FFB05C; --orange-tint:#FFF0DF;
+  --pink:#FFB4D0;   --pink-tint:#FFE9F1;
+  --lime:#BFE377;   --lime-tint:#F0F8DC;
+  --heart:#E8192F;  /* only for a saved product */
+  --glow:rgb(255 255 255 / .62);
+  --scrim:rgb(27 27 31 / .48);
+  --road:#3A3A42;
+
+  /* Space: every gap is a multiple of 8 */
+  --s1:8px; --s2:16px; --s3:24px; --s4:32px; --s6:48px; --s8:64px; --s12:96px; --s16:128px;
+
+  /* Type: one family, five styles */
+  --font:Onest,system-ui,sans-serif;
+  --display:900 clamp(112px,26vw,368px)/.9 var(--font);
+  --headline:900 56px/56px var(--font);
+  --title:900 24px/32px var(--font);
+  --body:500 16px/24px var(--font);
+  --label:700 16px/24px var(--font);
+  --line-type:900 128px/160px var(--font); /* the moving line */
+
+  --round:32px; --pill:999px; --tap:48px; --button:56px;
+  --quick:.12s; --medium:.32s; --slow:.64s;
+  --spring:cubic-bezier(.2,1.6,.35,1); --smooth:cubic-bezier(.2,.8,.2,1);
+
+  --content:1312px;
+}
+@media (max-width:720px){
+  :root{--headline:900 40px/40px var(--font); --line-type:900 80px/112px var(--font); --round:24px}
+}

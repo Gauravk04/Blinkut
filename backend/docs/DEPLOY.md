@@ -30,7 +30,7 @@ Log in again so that the group change applies.
 ## 3. Configure
 
 ```sh
-git clone https://github.com/Gauravk04/Blinkut.git && cd Blinkut
+git clone https://github.com/Gauravk04/Blinkut.git && cd Blinkut/backend
 cp .env.example .env
 cp config/application-local.example.yml config/application-local.yml
 openssl rand -hex 24    # run once for each password or secret below

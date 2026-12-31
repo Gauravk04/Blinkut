@@ -1,7 +1,12 @@
 target/
+node_modules/
+dist/
 .env
-config/application-local.yml
+.env.local
+.env.*.local
+**/config/application-local.yml
 *.log
+*.tsbuildinfo
 .idea/
 .vscode/
 *.iml

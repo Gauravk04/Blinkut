@@ -2,10 +2,15 @@
 
 Zero-oversell inventory for a festival spike. Java 21, Spring Boot 4, PostgreSQL, Redpanda, Redis.
 
-**Status:** everything is built. The live deployment runs on a laptop behind a temporary HTTPS
-tunnel; see the [load test report](load/report.md) and [TASKS.md](TASKS.md). Design: [PLAN.md](PLAN.md). Framework: [docs/FRAMEWORK.md](docs/FRAMEWORK.md).
-API descriptions (OpenAPI): [public](contracts/openapi/public-api.yaml),
-[internal and operator](contracts/openapi/internal-api.yaml).
+| Folder | Holds |
+|---|---|
+| [backend](backend) | The Java services, contracts, deployment and load test. Run its commands from this folder. |
+| [frontend](frontend) | The shopper website ([its README](frontend/README.md)). It runs on sample data and is not yet connected to the backend. |
+
+**Status:** the backend is complete. The live deployment runs on a laptop behind a temporary HTTPS
+tunnel; see the [load test report](backend/load/report.md) and [TASKS.md](backend/TASKS.md). Design: [PLAN.md](backend/PLAN.md). Framework: [docs/FRAMEWORK.md](backend/docs/FRAMEWORK.md).
+API descriptions (OpenAPI): [public](backend/contracts/openapi/public-api.yaml),
+[internal and operator](backend/contracts/openapi/internal-api.yaml).
 
 ## Architecture
 
@@ -34,6 +39,7 @@ from those events, so it keeps answering when inventory is slow or down.
 Needs Java 21 and Docker.
 
 ```sh
+cd backend
 cp .env.example .env                  # database and Grafana passwords
 cp config/application-local.example.yml config/application-local.yml   # application secrets
 make test              # builds and runs all tests (starts throwaway containers)
@@ -43,7 +49,7 @@ make down
 
 Each service has its settings in its own `application.yml`. `config/application-local.yml` adds the
 secrets and local overrides for all of them. The developer commands (`make e2e`, `chaos`, `replay`,
-`dlq`, `ask`) are Java, in the [tools](tools) module.
+`dlq`, `ask`) are Java, in the [tools](backend/tools) module.
 
 ## Try it
 
@@ -139,13 +145,13 @@ make dlq-replay T=ORDER_EVENTS   # send it to its topic again
 
 ## Deploy and load test
 
-[docs/DEPLOY.md](docs/DEPLOY.md) puts the stack on one server behind HTTPS. `make load URL=...` runs
-the k6 flash sale in [load/flash-sale.js](load/flash-sale.js) and writes `load/report.md` with
+[docs/DEPLOY.md](backend/docs/DEPLOY.md) puts the stack on one server behind HTTPS. `make load URL=...` runs
+the k6 flash sale in [load/flash-sale.js](backend/load/flash-sale.js) and writes `load/report.md` with
 requests per second, p95, error rate and oversell.
 
 ## Kubernetes
 
-The chart in [deploy/helm/blinkut](deploy/helm/blinkut) runs the services with PostgreSQL, Redis and
+The chart in [deploy/helm/blinkut](backend/deploy/helm/blinkut) runs the services with PostgreSQL, Redis and
 Redpanda, and autoscales the stateless ones. It does not include the observability tools or the ops
 copilot. The service images must be available to the cluster (with k3s on Docker, build them there).
 
@@ -160,5 +166,5 @@ helm install blinkut deploy/helm/blinkut -n blinkut \
 
 ## Events
 
-Schemas are in [contracts/schemas](contracts/schemas). Topics are kept indefinitely, so the catalog
+Schemas are in [contracts/schemas](backend/contracts/schemas). Topics are kept indefinitely, so the catalog
 can be rebuilt from them. If Redis loses its data, run `make replay`.
